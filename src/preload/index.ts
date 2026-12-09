@@ -16,6 +16,12 @@ const api: ViewTunedApi = {
     ipcRenderer.on(IPC.viewState, handler)
     return () => ipcRenderer.removeListener(IPC.viewState, handler)
   },
+  setSync: (options) => ipcRenderer.send(IPC.setSync, options),
+  onUrlFollowed: (listener) => {
+    const handler = (_e: IpcRendererEvent, url: string): void => listener(url)
+    ipcRenderer.on(IPC.urlFollowed, handler)
+    return () => ipcRenderer.removeListener(IPC.urlFollowed, handler)
+  },
   platform: process.platform
 }
 

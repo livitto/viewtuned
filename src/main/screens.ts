@@ -14,12 +14,52 @@ interface Entry {
   queue: Promise<void>
   /** A metrics update is already waiting in the queue; it will read the latest screen and zoom. */
   metricsQueued: boolean
+  /** When the app last moved this screen to a page (Go, Reload, Back, or following another screen). */
+  steeredAt: number
+  /** A page change the user started in this screen, waiting to commit before the others follow. */
+  pendingLead: string | null
+  /** Scroll reports from this screen are ignored until then: it is being scrolled to match another. */
+  mirroringUntil: number
   state: ViewState
 }
 
 const BLANK = 'about:blank'
 /** An emulation command that gets no answer in this time is abandoned so later ones still run. */
 const COMMAND_TIMEOUT_MS = 10_000
+/**
+ * Page changes within this time of the app moving a screen are the page's own doing (redirects,
+ * script navigation on load), not the user's, so other screens don't follow them. Prevents loops.
+ */
+const STEER_QUIET_MS = 2500
+/** Scroll reports from a screen we just scrolled are echoes of our own change. */
+const MIRROR_QUIET_MS = 250
+const SCROLL_WORLD = 'viewtuned-scroll'
+
+/**
+ * Runs in an isolated world in every page (the page cannot see or change it). Reports the scroll
+ * position as a fraction of the scrollable height and width, at most once per frame.
+ */
+const SCROLL_REPORTER = `(() => {
+  if (window.__vtScrollReporter) return;
+  window.__vtScrollReporter = true;
+  let frame = 0;
+  addEventListener('scroll', () => {
+    if (frame || typeof __vtScroll !== 'function') return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const el = document.scrollingElement || document.documentElement;
+      const maxY = el.scrollHeight - innerHeight, maxX = el.scrollWidth - innerWidth;
+      __vtScroll(JSON.stringify({ x: maxX > 0 ? scrollX / maxX : 0, y: maxY > 0 ? scrollY / maxY : 0 }));
+    });
+  }, { passive: true });
+})()`
+
+export interface SyncOptions {
+  /** Scrolling one screen scrolls every other screen to the same relative position. */
+  scroll: boolean
+  /** A page change in one screen (link, form, sign-in) loads that page in every other screen. */
+  follow: boolean
+}
 
 /**
  * Emulates a device in each screen of the canvas.
@@ -33,11 +73,18 @@ export class ScreenManager {
   private entries = new Map<string, Entry>()
   private wanted = new Map<string, ScreenRequest>()
   private url = BLANK
+  private syncOptions: SyncOptions = { scroll: false, follow: false }
 
   constructor(
     private host: WebContents,
-    private emit: (state: ViewState) => void
+    private emit: (state: ViewState) => void,
+    /** Tells the UI the address changed because the screens followed one of them. */
+    private emitUrl: (url: string) => void
   ) {}
+
+  setSyncOptions(options: SyncOptions): void {
+    this.syncOptions = options
+  }
 
   /** Test hook: the live webContents per device. */
   webContentsByDevice(): Map<string, WebContents> {
@@ -80,6 +127,9 @@ export class ScreenManager {
       zoom: req.zoom,
       queue: Promise.resolve(),
       metricsQueued: false,
+      steeredAt: 0,
+      pendingLead: null,
+      mirroringUntil: 0,
       state: { deviceId, loading: false, url: '', title: '', error: null, canGoBack: false, canGoForward: false }
     }
     this.entries.set(deviceId, entry)
@@ -100,6 +150,7 @@ export class ScreenManager {
       await this.send(wc, 'Emulation.setTouchEmulationEnabled', device.touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false })
       await this.send(wc, 'Emulation.setEmitTouchEventsForMouse', { enabled: device.touch, configuration: device.touch ? 'mobile' : 'desktop' })
       await this.applyMetrics(entry)
+      await this.installScrollReporter(entry)
     })
     if (this.entries.get(deviceId) === entry && this.url !== BLANK) void this.load(entry, this.url)
   }
@@ -111,18 +162,27 @@ export class ScreenManager {
   }
 
   back(): void {
-    for (const e of this.live()) if (e.wc.navigationHistory.canGoBack()) e.wc.navigationHistory.goBack()
+    for (const e of this.live()) {
+      e.steeredAt = Date.now()
+      if (e.wc.navigationHistory.canGoBack()) e.wc.navigationHistory.goBack()
+    }
   }
 
   forward(): void {
-    for (const e of this.live()) if (e.wc.navigationHistory.canGoForward()) e.wc.navigationHistory.goForward()
+    for (const e of this.live()) {
+      e.steeredAt = Date.now()
+      if (e.wc.navigationHistory.canGoForward()) e.wc.navigationHistory.goForward()
+    }
   }
 
   reload(): void {
     for (const e of this.live()) {
       // A screen still on its blank page has nothing to reload; give it the current address.
       if (e.wc.getURL() === BLANK && this.url !== BLANK) void this.load(e, this.url)
-      else e.wc.reload()
+      else {
+        e.steeredAt = Date.now()
+        e.wc.reload()
+      }
     }
   }
 
@@ -220,6 +280,8 @@ export class ScreenManager {
 
   private async load(entry: Entry, url: string): Promise<void> {
     if (entry.wc.isDestroyed()) return
+    entry.steeredAt = Date.now()
+    entry.pendingLead = null
     try {
       await entry.wc.loadURL(url)
     } catch {
@@ -233,6 +295,47 @@ export class ScreenManager {
     })
     entry.queue = run
     return run
+  }
+
+  /** Adds the scroll reporter to every page this screen loads, in an isolated world. */
+  private async installScrollReporter(entry: Entry): Promise<void> {
+    const wc = entry.wc
+    try {
+      await this.send(wc, 'Page.enable')
+      await this.send(wc, 'Runtime.enable')
+      await this.send(wc, 'Runtime.addBinding', { name: '__vtScroll', executionContextName: SCROLL_WORLD })
+      await this.send(wc, 'Page.addScriptToEvaluateOnNewDocument', { source: SCROLL_REPORTER, worldName: SCROLL_WORLD, runImmediately: true })
+    } catch (err) {
+      console.warn(`[viewtuned] unified scroll unavailable for ${entry.device.id}:`, err)
+    }
+  }
+
+  private onScrolled(from: Entry, payload: string): void {
+    if (!this.syncOptions.scroll || Date.now() < from.mirroringUntil) return
+    let pos: { x: number; y: number }
+    try {
+      pos = JSON.parse(payload)
+    } catch {
+      return
+    }
+    const x = clamp01(pos.x)
+    const y = clamp01(pos.y)
+    // Same relative position: pages have different heights on different screens.
+    const code = `(() => { const el = document.scrollingElement || document.documentElement;
+      scrollTo({ left: ${x} * Math.max(0, el.scrollWidth - innerWidth), top: ${y} * Math.max(0, el.scrollHeight - innerHeight), behavior: 'instant' }) })()`
+    for (const e of this.live()) {
+      if (e === from) continue
+      e.mirroringUntil = Date.now() + MIRROR_QUIET_MS
+      void e.wc.executeJavaScriptInIsolatedWorld(1002, [{ code }]).catch(() => {})
+    }
+  }
+
+  /** Another screen moved to a new page because of the user: take every other screen there too. */
+  private follow(from: Entry, url: string): void {
+    if (!this.syncOptions.follow || !isAllowedPageUrl(url)) return
+    this.url = url
+    this.emitUrl(url)
+    for (const e of this.live()) if (e !== from && e.wc.getURL() !== url) void this.load(e, url)
   }
 
   private wireEvents(entry: Entry): void {
@@ -250,10 +353,40 @@ export class ScreenManager {
     }
     wc.on('did-start-loading', () => push({ loading: true, error: null }))
     wc.on('did-stop-loading', () => push({ loading: false }))
-    wc.on('did-navigate', () => push({}))
-    wc.on('did-navigate-in-page', () => push({}))
+    wc.on('did-navigate', () => {
+      push({})
+      // Follow once the page has committed, so cookies from a sign-in are already stored.
+      // The address the user asked for is used, not where it redirected: a phone may be sent
+      // to a mobile-only address the desktop should not get.
+      const lead = entry.pendingLead
+      entry.pendingLead = null
+      if (lead) this.follow(entry, lead)
+    })
+    let lastPath = ''
+    wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+      push({})
+      if (!isMainFrame) return
+      // Single-page apps change pages without loading; follow path or query changes, not #anchors.
+      const path = url.split('#')[0]
+      const changed = path !== lastPath
+      lastPath = path
+      if (changed && Date.now() - entry.steeredAt > STEER_QUIET_MS) this.follow(entry, url)
+    })
+    wc.on('did-navigate', () => {
+      lastPath = wc.getURL().split('#')[0]
+    })
+    // Fired only for page changes the user or the page starts (links, forms, scripts), never for loadURL.
+    wc.on('will-navigate', (e) => {
+      if (isAllowedPageUrl(e.url) && Date.now() - entry.steeredAt > STEER_QUIET_MS) entry.pendingLead = e.url
+    })
+    wc.debugger.on('message', (_e, method, params) => {
+      if (method === 'Runtime.bindingCalled' && params?.name === '__vtScroll' && typeof params.payload === 'string') {
+        this.onScrolled(entry, params.payload)
+      }
+    })
     wc.on('page-title-updated', (_e, title) => push({ title }))
     wc.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
+      if (isMainFrame) entry.pendingLead = null
       if (isMainFrame && code !== -3) push({ loading: false, error: desc || `Error ${code}` })
     })
     wc.on('render-process-gone', (_e, details) => push({ loading: false, error: `Page crashed (${details.reason})` }))
@@ -272,3 +405,6 @@ export class ScreenManager {
   }
 }
 
+function clamp01(n: unknown): number {
+  return typeof n === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0
+}

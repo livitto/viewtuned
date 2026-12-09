@@ -70,6 +70,11 @@ function registerIpc(): void {
     if (typeof url !== 'string' || url.length > 8192 || !isAllowedPageUrl(url)) throw new Error('Only http and https addresses can be opened')
     await views.navigate(url)
   })
+  ipcMain.on(IPC.setSync, (e, raw: unknown) => {
+    if (!fromApp(e) || !raw || typeof raw !== 'object') return
+    const o = raw as { scroll?: unknown; follow?: unknown }
+    views?.setSyncOptions({ scroll: o.scroll === true, follow: o.follow === true })
+  })
   ipcMain.on(IPC.back, (e) => fromApp(e) && views?.back())
   ipcMain.on(IPC.forward, (e) => fromApp(e) && views?.forward())
   ipcMain.on(IPC.reload, (e) => fromApp(e) && views?.reload())
@@ -102,9 +107,14 @@ function createWindow(): void {
     }
   })
 
-  views = new ScreenManager(mainWindow.webContents, (state) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.viewState, state)
-  })
+  const send = (channel: string, value: unknown): void => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, value)
+  }
+  views = new ScreenManager(
+    mainWindow.webContents,
+    (state) => send(IPC.viewState, state),
+    (url) => send(IPC.urlFollowed, url)
+  )
   if (testMode) (globalThis as Record<string, unknown>).__viewtuned = { views, window: mainWindow }
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())

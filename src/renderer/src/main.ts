@@ -32,6 +32,10 @@ interface UiState {
   background: Background
   sharedLogin: boolean
   compare: CompareState
+  /** Unified scroll: scrolling one screen scrolls the others. */
+  syncScroll: boolean
+  /** Auto refresh all: a page change in one screen loads it in the others. */
+  followNav: boolean
 }
 
 const STORE_KEY = 'viewtuned:ui:v1'
@@ -46,7 +50,9 @@ function loadState(): UiState {
     options: {},
     background: 'auto',
     sharedLogin: true,
-    compare: { on: false, a: 'iphone-16', b: 'galaxy-s25', scale: 'real' }
+    compare: { on: false, a: 'iphone-16', b: 'galaxy-s25', scale: 'real' },
+    syncScroll: false,
+    followNav: false
   }
   try {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Partial<UiState> | null
@@ -64,7 +70,9 @@ function loadState(): UiState {
         a: c && DEVICE_BY_ID.has(c.a) ? c.a : fallback.compare.a,
         b: c && DEVICE_BY_ID.has(c.b) ? c.b : fallback.compare.b,
         scale: c?.scale === 'css' ? 'css' : 'real'
-      }
+      },
+      syncScroll: raw.syncScroll === true,
+      followNav: raw.followNav === true
     }
   } catch {
     return fallback
@@ -178,6 +186,15 @@ app.innerHTML = `
       <button data-action="orient" data-value="portrait" id="orient-portrait">${icon('phone', 14)}Portrait</button>
       <button data-action="orient" data-value="landscape" id="orient-landscape">${icon('rotate', 14)}Landscape</button>
     </div>
+    <div class="divider"></div>
+    <button class="toggle" id="toggle-scroll" data-action="toggle-scroll" role="switch" aria-checked="false"
+      data-tip="Unified scroll: scroll any screen and every other screen scrolls to the same spot (same % of the page). Turn off to scroll each screen on its own.">
+      ${icon('scrollSync', 14)}<span class="toggle-label">Unified scroll</span><span class="mini-switch"></span>
+    </button>
+    <button class="toggle" id="toggle-follow" data-action="toggle-follow" role="switch" aria-checked="false"
+      data-tip="Auto refresh all: when one screen goes to a new page (you click a link, sign in or submit a form), every other screen loads that page too. No need to press Go or Reload.">
+      ${icon('autoRefresh', 14)}<span class="toggle-label">Auto refresh all</span><span class="mini-switch"></span>
+    </button>
     <div class="divider"></div>
     <div class="zoom" id="zoom-controls">
       <button class="icon-btn sm" data-action="zoom-out" title="Zoom out">${icon('minus', 14)}</button>
@@ -553,6 +570,12 @@ function renderToolbar(): void {
   $('url-error').textContent = urlError
   $('shared-label').textContent = state.sharedLogin ? 'Shared login on' : 'Separate logins'
   $('shared-switch').setAttribute('aria-checked', String(state.sharedLogin))
+  $('toggle-scroll').setAttribute('aria-checked', String(state.syncScroll))
+  $('toggle-follow').setAttribute('aria-checked', String(state.followNav))
+}
+
+function sendSync(): void {
+  api.setSync({ scroll: state.syncScroll, follow: state.followNav })
 }
 
 const BACKGROUNDS: { value: Background; label: string; css: string }[] = [
@@ -765,6 +788,18 @@ app.addEventListener('click', (e) => {
       renderSwatches()
       if (state.background === 'auto') void refreshAutoBackground()
       break
+    case 'toggle-scroll':
+      state.syncScroll = !state.syncScroll
+      save()
+      renderToolbar()
+      sendSync()
+      break
+    case 'toggle-follow':
+      state.followNav = !state.followNav
+      save()
+      renderToolbar()
+      sendSync()
+      break
     case 'shared-pill':
       setPopover(Boolean(popover.hidden))
       break
@@ -866,11 +901,22 @@ api.onViewState((vs) => {
   }
 })
 
+// Auto refresh all: the screens followed one of them, so show where they went.
+api.onUrlFollowed((url) => {
+  // Leave the field alone only while the user is typing a different address into it.
+  const typing = document.activeElement === urlInput && urlInput.value !== state.url
+  state.url = url
+  if (!typing) urlInput.value = url
+  save()
+  renderToolbar()
+})
+
 // ---------------------------------------------------------------------------
 // Start
 
 urlInput.value = state.url
 renderAll()
+sendSync()
 syncScreens()
 void (async () => {
   if (state.url) await go(state.url)

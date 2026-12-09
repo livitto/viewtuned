@@ -50,6 +50,11 @@ async function go(url) {
   await ui(`(() => { const i = document.getElementById('url'); i.value = ${JSON.stringify(url)}; document.getElementById('url-form').requestSubmit(); return true })()`)
 }
 
+async function app_clear_cookies() {
+  const { session } = require('electron')
+  await session.fromPartition('persist:viewtuned').clearStorageData({ storages: ['cookies'] })
+}
+
 async function settle(urlPrefix = 'http', timeout = 45000) {
   const start = Date.now()
   await sleep(800)
@@ -174,7 +179,14 @@ async function run() {
     }
     const user = /(?:^|;\s*)vt_user=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
     res.writeHead(200, { 'Content-Type': 'text/html' })
-    res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:20px sans-serif">${user ? `Signed in as ${user}` : 'Signed out'}</body>`)
+    const who = user ? `Signed in as ${user}` : 'Signed out'
+    const head = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:20px sans-serif;margin:0">'
+    if (req.url === '/long') {
+      const paras = Array.from({ length: 120 }, (_, i) => `<p>Paragraph ${i + 1}</p>`).join('')
+      return res.end(`${head}<h1>Long page</h1><a id="next" href="/page2">Next page</a>${paras}</body>`)
+    }
+    if (req.url === '/page2') return res.end(`${head}<h1>Page two</h1><p>${who}</p><form id="f" method="post" action="/login"><button>Sign in</button></form></body>`)
+    res.end(`${head}${who}</body>`)
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const local = `http://127.0.0.1:${server.address().port}/`
@@ -202,6 +214,52 @@ async function run() {
     await click('#shared-switch')
     await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`)
     await sleep(1500)
+
+    // ---- Unified scroll
+    await go(local + 'long')
+    await settle(local + 'long')
+    await sleep(800)
+    const scrollTops = () => Promise.all([...screens()].map(async ([id, wc]) => [id, await wc.executeJavaScript(
+      `(() => { const el = document.scrollingElement; const max = el.scrollHeight - innerHeight; return max > 0 ? scrollY / max : 0 })()`)]))
+    await screens().get('iphone-16').executeJavaScript(`(() => { const el = document.scrollingElement; scrollTo(0, (el.scrollHeight - innerHeight) / 2); 1 })()`)
+    await sleep(800)
+    let tops = await scrollTops()
+    check('unified scroll off: other screens stay at the top', tops.filter(([id]) => id !== 'iphone-16').every(([, t]) => t < 0.02))
+    await click('#toggle-scroll')
+    await screens().get('iphone-16').executeJavaScript(`(() => { const el = document.scrollingElement; scrollTo(0, (el.scrollHeight - innerHeight) * 0.6); 1 })()`)
+    await sleep(1000)
+    tops = await scrollTops()
+    const near = tops.filter(([, t]) => Math.abs(t - 0.6) < 0.03).length
+    check('unified scroll on: every screen scrolls to the same spot (60%)', near === tops.length, tops.map(([id, t]) => `${id} ${Math.round(t * 100)}%`).join(', '))
+    await screenshots('scrollsync')
+    await click('#toggle-scroll')
+
+    // ---- Auto refresh all: a link click and a sign-in in one screen reach every screen
+    await click('#toggle-follow')
+    await sleep(2800) // past the quiet period after the app last moved the screens
+    await screens().get('iphone-16').executeJavaScript(`document.getElementById('next').click(); 1`)
+    await sleep(1500)
+    await settle(local)
+    m = await measure()
+    let on2 = Object.values(m).filter((v) => v.url === local + 'page2').length
+    check('auto refresh all: a link clicked on iPhone 16 opens on every screen', on2 === Object.keys(m).length, `${on2}/${Object.keys(m).length}`)
+    const bar = await ui(`document.getElementById('url').value`)
+    check('auto refresh all: address bar follows', bar === local + 'page2', bar)
+    await app_clear_cookies()
+    await sleep(2800)
+    await screens().get('galaxy-s25').executeJavaScript(`document.getElementById('f').submit(); 1`)
+    await sleep(2000)
+    await settle(local)
+    await sleep(500)
+    m = await measure()
+    const signedIn2 = Object.values(m).filter((v) => v.text?.includes('Signed in as alice')).length
+    check('auto refresh all: signing in on Galaxy S25 shows signed in everywhere, no reload', signedIn2 === Object.keys(m).length, `${signedIn2}/${Object.keys(m).length}`)
+    const urls1 = JSON.stringify([...screens()].map(([, wc]) => wc.getURL()))
+    await sleep(3500)
+    const urls2 = JSON.stringify([...screens()].map(([, wc]) => wc.getURL()))
+    const loading = [...screens().values()].some((wc) => wc.isLoading())
+    check('auto refresh all: screens settle (no follow loop)', urls1 === urls2 && !loading)
+    await click('#toggle-follow')
   } finally {
     server.close()
   }

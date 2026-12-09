@@ -10,7 +10,9 @@ export const IPC = {
   reload: 'nav:reload',
   clearLogins: 'session:clear',
   sampleBackground: 'screens:sample-background',
-  viewState: 'screen:state'
+  viewState: 'screen:state',
+  setSync: 'screens:sync-options',
+  urlFollowed: 'nav:followed'
 } as const
 
 /** One device on the canvas: what it should emulate and how big it is drawn. */
@@ -46,5 +48,9 @@ export interface ViewTunedApi {
   /** Luminance (0–1) of the page background in the first loaded screen, or null. */
   sampleBackground(): Promise<number | null>
   onViewState(listener: (state: ViewState) => void): () => void
+  /** Unified scroll and Auto refresh all. */
+  setSync(options: { scroll: boolean; follow: boolean }): void
+  /** The screens followed one of them to a new address (Auto refresh all). */
+  onUrlFollowed(listener: (url: string) => void): () => void
   platform: string
 }
