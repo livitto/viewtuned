@@ -1,0 +1,92 @@
+# ViewTuned
+
+See any website on many phone, tablet, foldable, laptop and monitor screens at once. A desktop app built with Electron and TypeScript.
+
+Type an address once and every screen you have switched on loads it with that device's size, pixel density, user agent and touch input. Logging in on one screen carries over to the others.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Requires Node 20 or later. Developed on macOS; nothing in the code is Mac-only.
+
+If Electron does not start with "Electron failed to install correctly", npm skipped Electron's download step. npm 11 asks before running install scripts, and this repo pre-approves only `electron` in `package.json` → `allowScripts`. To fix it, run:
+
+```bash
+node node_modules/electron/install.js
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the app with live reload of the UI |
+| `npm run build` | Builds to `out/` |
+| `npm start` | Runs the built app |
+| `npm run typecheck` | Type-checks everything |
+| `npm run verify` | Builds, then runs an end-to-end check in Electron (see below) |
+
+## Using it
+
+- **Address bar**: `wikipedia.org` becomes `https://wikipedia.org/`, and `localhost:3000` becomes `http://localhost:3000/`. Only http and https addresses are opened. ⌘L / Ctrl+L focuses the bar.
+- **Back, Forward, Reload all** act on every screen.
+- **Sidebar**: switch devices on and off, one at a time or a whole group with **All**. Only devices that are on have a live page, and switching one off unloads it. A yellow dot means the sizes still need checking against a real device.
+- **Per screen**: rotate. On foldables, fold or unfold, and **2 panes** tells the page about the fold through CSS viewport segments. On monitors, pick the OS display scaling.
+- **Portrait / Landscape** rotates every phone, tablet and foldable.
+- **Zoom** scales the whole canvas, and **Fit** fits the tallest screen. Pages are always laid out at the device's true size; zoom only changes how big they are drawn.
+- **Background**: Auto picks a lighter canvas when the site is dark, so screen edges stay visible. You can also choose Dark, Gray or Light.
+- **Shared login** (title bar): on by default, so all screens share one set of cookies. Turn it off to give each device its own login. **Sign out everywhere** clears cookies and site data for every screen, and asks first. Everything stays on this computer: nothing is uploaded anywhere.
+
+## Devices
+
+Every device is in one file: [`src/shared/devices.ts`](src/shared/devices.ts). Each entry has its CSS width and height, device pixel ratio, platform (which sets the user agent), mobile and touch flags, and optional fields:
+
+- `inner`: for foldables, the unfolded screen and its hinge.
+- `scaling`: for monitors, the OS scaling options. `width` and `height` are then panel pixels: a 4K monitor at 150% is 2560×1440 CSS px at @1.5x.
+- `verified: false`: sizes not yet confirmed on a real device.
+- `defaultOn`: shown on first launch.
+
+To add a device, add an entry; the UI picks it up. The screen the page sees is worked out in [`src/shared/screen.ts`](src/shared/screen.ts), and user agents are built in [`src/main/userAgents.ts`](src/main/userAgents.ts).
+
+## How it works
+
+- Each screen is its own `WebContentsView`, not an iframe, so sites that refuse to be framed (GitHub, banks, most logins) still load.
+- Emulation uses the Chrome DevTools Protocol through `webContents.debugger`:
+  - `Emulation.setDeviceMetricsOverride`: width, height, DPR, `mobile` (so the viewport meta tag is honoured), screen orientation, and the fold as a `displayFeature`. Its `scale` draws the page at canvas zoom.
+  - `Emulation.setTouchEmulationEnabled` and `Emulation.setEmitTouchEventsForMouse`.
+  - `Emulation.setUserAgentOverride` with client-hint metadata, plus `webContents.setUserAgent` so the very first request already carries the device's user agent.
+- The UI (`src/renderer`) is plain TypeScript and DOM. It sends each screen's position to the main process, which moves the native views to match. Native views always draw above the page, so they are moved out of sight while a popover is open.
+- Screens share the `persist:viewtuned` session. With Shared login off, each device gets `persist:viewtuned-<device>`.
+
+### Security
+
+- Every web page runs sandboxed with `contextIsolation` on and `nodeIntegration` off.
+- Device screens get no preload. The UI gets a small typed bridge ([`src/preload/index.ts`](src/preload/index.ts)), and the main process checks the sender and every value it receives.
+- Device screens may only navigate to http and https. Links that open a new window open in the same screen. Permission requests (camera, location, notifications…) are denied, and downloads are blocked.
+- The UI has a strict Content Security Policy, and no remote code runs in the main process.
+- No telemetry and no sync: logins, cookies and pages stay in the app's profile folder on this computer.
+
+## Verifying
+
+`npm run verify` builds the app and then runs [`scripts/verify.cjs`](scripts/verify.cjs) inside Electron with a throwaway profile:
+
+- It loads wikipedia.org and github.com through the address bar on the default devices.
+- It checks each page's `innerWidth`, `devicePixelRatio`, user agent, touch input, and that phones have no sideways scroll.
+- It checks rotation, folding and fold panes, and 4K at 150% scaling.
+- It checks that hidden devices are unloaded.
+- It checks that a login on one screen reaches the others after Reload all, using a small local test site, and that separate logins stay separate.
+
+Screenshots of every screen, plus a whole-window composite (`*-app.png`), go to `verify-output/`. The script does not use Playwright: an outside debugger competes with the debugger each screen uses for emulation, and stalls it.
+
+## Known limits
+
+- Every screen runs Chromium. iPhone and iPad screens get the right size, DPR, user agent and touch input, but not Safari's engine, so WebKit-only bugs will not show.
+- `screen.orientation.type` does not reliably follow rotation in Electron 45. Sizes and the `(orientation: …)` media query are correct.
+- The iPhone Duo does not report its fold to pages, because Safari doesn't either.
+- Sites follow your computer's light or dark mode; there is no per-screen toggle yet.
+- In Electron 45, `Emulation.setDisplayFeaturesOverride` is ignored and can crash the app when pages navigate. The fold is passed through `setDeviceMetricsOverride` instead.
+
+## Not in this milestone
+
+Synced scrolling and clicks, screenshot export, custom devices, dark mode and slow network toggles, packaging, signing, auto-update and licences.
