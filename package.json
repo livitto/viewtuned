@@ -10,16 +10,46 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "verify": "electron-vite build && electron scripts/verify.cjs"
+    "verify": "electron-vite build && electron scripts/verify.cjs",
+    "dist:mac": "electron-vite build && electron-builder --mac dmg --arm64",
+    "dist:mac:universal": "electron-vite build && electron-builder --mac dmg --universal"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "electron": "45.6.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "6.0.0",
     "typescript": "7.0.2",
     "vite": "8.4.2"
   },
   "allowScripts": {
     "electron@45.6.2": true
+  },
+  "author": "ViewTuned",
+  "build": {
+    "appId": "app.viewtuned.desktop",
+    "productName": "ViewTuned",
+    "copyright": "Copyright © 2026 ViewTuned",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [
+        "dmg"
+      ]
+    },
+    "dmg": {
+      "title": "ViewTuned ${version}",
+      "artifactName": "ViewTuned-${version}-${arch}.${ext}"
+    }
   }
 }

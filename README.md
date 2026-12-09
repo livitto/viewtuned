@@ -26,6 +26,27 @@ node node_modules/electron/install.js
 | `npm start` | Runs the built app |
 | `npm run typecheck` | Type-checks everything |
 | `npm run verify` | Builds, then runs an end-to-end check in Electron (see below) |
+| `npm run dist:mac` | Builds a Mac installer for Apple Silicon: `dist/ViewTuned-<version>-arm64.dmg` |
+| `npm run dist:mac:universal` | The same for Apple Silicon and Intel in one DMG (about twice the size) |
+
+## Mac installer (DMG)
+
+```bash
+npm run dist:mac
+```
+
+This produces `dist/ViewTuned-0.1.0-arm64.dmg` (about 120 MB). Open it and drag ViewTuned to Applications. Packaging settings are under `build` in `package.json`, and the app icon is `build/icon.png`.
+
+The app is **ad-hoc signed, not signed with an Apple Developer ID and not notarized**:
+
+- On the Mac that built it, it opens normally.
+- On another Mac, the first launch is blocked as "unverified developer". Open it with right-click → **Open**, or allow it in **System Settings → Privacy & Security → Open Anyway**.
+
+Before handing it out widely, sign it with a Developer ID certificate and notarize it:
+
+1. Set `build.mac.identity` to your certificate name (or remove it so electron-builder finds the certificate in the keychain).
+2. Set `hardenedRuntime` to `true`.
+3. Add `"notarize": true` and provide the Apple ID credentials as environment variables; electron-builder documents which ones.
 
 ## Using it
 
@@ -89,4 +110,4 @@ Screenshots of every screen, plus a whole-window composite (`*-app.png`), go to 
 
 ## Not in this milestone
 
-Synced scrolling and clicks, screenshot export, custom devices, dark mode and slow network toggles, packaging, signing, auto-update and licences.
+Synced scrolling and clicks, screenshot export, custom devices, dark mode and slow network toggles, Developer ID signing and notarization, Windows and Linux installers, auto-update and licences.

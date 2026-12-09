@@ -9,7 +9,9 @@ import { installNavigationGuards, isAllowedPageUrl } from './security'
 app.enableSandbox()
 
 // Automated checks run against a throwaway profile instead of the user's real logins.
-if (process.env.VIEWTUNED_TEST === '1' && process.env.VIEWTUNED_USER_DATA) app.setPath('userData', process.env.VIEWTUNED_USER_DATA)
+// Never in a packaged app.
+const testMode = !app.isPackaged && process.env.VIEWTUNED_TEST === '1'
+if (testMode && process.env.VIEWTUNED_USER_DATA) app.setPath('userData', process.env.VIEWTUNED_USER_DATA)
 
 const devServerUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -123,7 +125,7 @@ function createWindow(): void {
   views = new ViewManager(mainWindow, (state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.viewState, state)
   })
-  if (process.env.VIEWTUNED_TEST === '1') (globalThis as Record<string, unknown>).__viewtuned = { views, window: mainWindow }
+  if (testMode) (globalThis as Record<string, unknown>).__viewtuned = { views, window: mainWindow }
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.on('closed', () => {
