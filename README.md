@@ -53,15 +53,22 @@ Before handing it out widely, sign it with a Developer ID certificate and notari
 - **Address bar**: `wikipedia.org` becomes `https://wikipedia.org/`, and `localhost:3000` becomes `http://localhost:3000/`. Only http and https addresses are opened. ⌘L / Ctrl+L focuses the bar.
 - **Back, Forward, Reload all** act on every screen.
 - **Sidebar**: switch devices on and off, one at a time or a whole group with **All**. Only devices that are on have a live page, and switching one off unloads it. A yellow dot means the sizes still need checking against a real device.
-- **Per screen**: rotate. On foldables, fold or unfold, and **2 panes** tells the page about the fold through CSS viewport segments. On monitors, pick the OS display scaling.
+- **Per screen**:
+  - Rotate.
+  - **Focus view** (eye icon): shows the screen large with the rest of the app blurred behind it. Close it with **Esc** or by clicking outside.
+  - Foldables: fold or unfold. An unfolded screen shows a dashed **Fold** line where it bends, and **2 panes** tells the page about the fold through CSS viewport segments.
+  - Monitors: pick the OS display scaling.
+- **Size bar** under each screen: the diagonal and real pixel count. Click it for the physical width and height (inches and mm), ppi, and CSS pixels.
+- **Device vs device** (canvas header): pick two devices to see side by side. **Real size** draws them in proportion to their physical screens; **Same pixels** draws both at the same CSS-pixel scale.
 - **Portrait / Landscape** rotates every phone, tablet and foldable.
 - **Zoom** scales the whole canvas, and **Fit** fits the tallest screen. Pages are always laid out at the device's true size; zoom only changes how big they are drawn.
+- **Scrolling**: the mouse wheel over empty canvas scrolls the canvas; over a screen it scrolls that page. Screens slide under the toolbar.
 - **Background**: Auto picks a lighter canvas when the site is dark, so screen edges stay visible. You can also choose Dark, Gray or Light.
 - **Shared login** (title bar): on by default, so all screens share one set of cookies. Turn it off to give each device its own login. **Sign out everywhere** clears cookies and site data for every screen, and asks first. Everything stays on this computer: nothing is uploaded anywhere.
 
 ## Devices
 
-Every device is in one file: [`src/shared/devices.ts`](src/shared/devices.ts). Each entry has its CSS width and height, device pixel ratio, platform (which sets the user agent), mobile and touch flags, and optional fields:
+Every device is in one file: [`src/shared/devices.ts`](src/shared/devices.ts). Each entry has its CSS width and height, device pixel ratio, screen diagonal in inches, platform (which sets the user agent), mobile and touch flags, and optional fields:
 
 - `inner`: for foldables, the unfolded screen and its hinge.
 - `scaling`: for monitors, the OS scaling options. `width` and `height` are then panel pixels: a 4K monitor at 150% is 2560×1440 CSS px at @1.5x.
@@ -72,17 +79,19 @@ To add a device, add an entry; the UI picks it up. The screen the page sees is w
 
 ## How it works
 
-- Each screen is its own `WebContentsView`, not an iframe, so sites that refuse to be framed (GitHub, banks, most logins) still load.
+- Each screen is an Electron `<webview>` in the UI. A webview is its own top-level page with its own webContents, not an iframe, so sites that refuse to be framed (GitHub, banks, most logins) still load. Because it is part of the page, the canvas clips and scrolls it, and popovers and the focus view draw over it.
+- The UI creates a webview for each device that is switched on, in that device's session, and removes it when the device is switched off. Once its blank page is ready, the UI hands it to the main process ([`src/main/screens.ts`](src/main/screens.ts)), which applies the emulation and loads the address.
 - Emulation uses the Chrome DevTools Protocol through `webContents.debugger`:
   - `Emulation.setDeviceMetricsOverride`: width, height, DPR, `mobile` (so the viewport meta tag is honoured), screen orientation, and the fold as a `displayFeature`. Its `scale` draws the page at canvas zoom.
   - `Emulation.setTouchEmulationEnabled` and `Emulation.setEmitTouchEventsForMouse`.
   - `Emulation.setUserAgentOverride` with client-hint metadata, plus `webContents.setUserAgent` so the very first request already carries the device's user agent.
-- The UI (`src/renderer`) is plain TypeScript and DOM. It sends each screen's position to the main process, which moves the native views to match. Native views always draw above the page, so they are moved out of sight while a popover is open.
+- The UI (`src/renderer`) is plain TypeScript and DOM. Moving or re-creating a webview reloads its page, so each device card is built once and then only updated in place.
 - Screens share the `persist:viewtuned` session. With Shared login off, each device gets `persist:viewtuned-<device>`.
 
 ### Security
 
 - Every web page runs sandboxed with `contextIsolation` on and `nodeIntegration` off.
+- Only the UI may create webviews, and `will-attach-webview` forces each one to start blank, use a device session, run sandboxed with no preload or Node.js, and never open popups.
 - Device screens get no preload. The UI gets a small typed bridge ([`src/preload/index.ts`](src/preload/index.ts)), and the main process checks the sender and every value it receives.
 - Device screens may only navigate to http and https. Links that open a new window open in the same screen. Permission requests (camera, location, notifications…) are denied, and downloads are blocked.
 - The UI has a strict Content Security Policy, and no remote code runs in the main process.
@@ -95,16 +104,19 @@ To add a device, add an entry; the UI picks it up. The screen the page sees is w
 - It loads wikipedia.org and github.com through the address bar on the default devices.
 - It checks each page's `innerWidth`, `devicePixelRatio`, user agent, touch input, and that phones have no sideways scroll.
 - It checks rotation, folding and fold panes, and 4K at 150% scaling.
+- It checks wheel scrolling on empty canvas, the size bar, the fold line, the focus view, and device vs device in real-size mode.
 - It checks that hidden devices are unloaded.
 - It checks that a login on one screen reaches the others after Reload all, using a small local test site, and that separate logins stay separate.
 
-Screenshots of every screen, plus a whole-window composite (`*-app.png`), go to `verify-output/`. The script does not use Playwright: an outside debugger competes with the debugger each screen uses for emulation, and stalls it.
+Screenshots of every screen and of the whole window (`*-app.png`) go to `verify-output/`. The script does not use Playwright: an outside debugger competes with the debugger each screen uses for emulation, and stalls it.
 
 ## Known limits
 
 - Every screen runs Chromium. iPhone and iPad screens get the right size, DPR, user agent and touch input, but not Safari's engine, so WebKit-only bugs will not show.
 - `screen.orientation.type` does not reliably follow rotation in Electron 45. Sizes and the `(orientation: …)` media query are correct.
-- The iPhone Duo does not report its fold to pages, because Safari doesn't either.
+- The iPhone Duo does not report its fold to pages, because Safari doesn't either. It still shows the fold line.
+- Physical sizes come from each screen's diagonal; they ignore rounded corners and notches. Generic laptops and monitors use a typical diagonal for their resolution.
+- Electron discourages `<webview>` because its internals change between versions. If a future Electron breaks it, the fallback is native views with their clipping and layering limits.
 - Sites follow your computer's light or dark mode; there is no per-screen toggle yet.
 - In Electron 45, `Emulation.setDisplayFeaturesOverride` is ignored and can crash the app when pages navigate. The fold is passed through `setDeviceMetricsOverride` instead.
 

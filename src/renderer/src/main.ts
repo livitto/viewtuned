@@ -1,15 +1,28 @@
 import './style.css'
 import { DEVICES, DEVICE_BY_ID, GROUPS, type Device, type Platform } from '../../shared/devices'
-import { canRotate, defaultOptions, effectiveScale, resolveScreen, type DeviceOptions, type Orientation } from '../../shared/screen'
-import type { ViewRequest, ViewState } from '../../shared/ipc'
+import { canRotate, defaultOptions, effectiveScale, physicalSize, resolveScreen, type DeviceOptions, type Orientation } from '../../shared/screen'
+import type { ScreenRequest, ViewState } from '../../shared/ipc'
+import { partitionFor } from '../../shared/session'
 import { icon } from './icons'
 
 const api = window.viewtuned
+
+/** Electron's <webview> element (only the method we use). */
+type WebviewElement = HTMLElement & { getWebContentsId(): number }
 
 // ---------------------------------------------------------------------------
 // State
 
 type Background = 'auto' | 'dark' | 'gray' | 'light'
+type CompareScale = 'css' | 'real'
+
+interface CompareState {
+  on: boolean
+  a: string
+  b: string
+  /** css: same CSS pixel scale for both. real: drawn in proportion to their physical size. */
+  scale: CompareScale
+}
 
 interface UiState {
   url: string
@@ -18,6 +31,7 @@ interface UiState {
   options: Record<string, DeviceOptions>
   background: Background
   sharedLogin: boolean
+  compare: CompareState
 }
 
 const STORE_KEY = 'viewtuned:ui:v1'
@@ -31,18 +45,26 @@ function loadState(): UiState {
     enabled: DEVICES.filter((d) => d.defaultOn).map((d) => d.id),
     options: {},
     background: 'auto',
-    sharedLogin: true
+    sharedLogin: true,
+    compare: { on: false, a: 'iphone-16', b: 'galaxy-s25', scale: 'real' }
   }
   try {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Partial<UiState> | null
     if (!raw) return fallback
+    const c = raw.compare
     return {
       url: typeof raw.url === 'string' ? raw.url : '',
       zoom: typeof raw.zoom === 'number' ? clamp(raw.zoom, ZOOM_MIN, ZOOM_MAX) : fallback.zoom,
       enabled: Array.isArray(raw.enabled) ? raw.enabled.filter((id) => DEVICE_BY_ID.has(id)) : fallback.enabled,
       options: raw.options && typeof raw.options === 'object' ? raw.options : {},
       background: ['auto', 'dark', 'gray', 'light'].includes(raw.background as string) ? (raw.background as Background) : 'auto',
-      sharedLogin: raw.sharedLogin !== false
+      sharedLogin: raw.sharedLogin !== false,
+      compare: {
+        on: c?.on === true,
+        a: c && DEVICE_BY_ID.has(c.a) ? c.a : fallback.compare.a,
+        b: c && DEVICE_BY_ID.has(c.b) ? c.b : fallback.compare.b,
+        scale: c?.scale === 'css' ? 'css' : 'real'
+      }
     }
   } catch {
     return fallback
@@ -51,6 +73,10 @@ function loadState(): UiState {
 
 const state = loadState()
 const viewStates = new Map<string, ViewState>()
+/** Device shown enlarged in the focus view, if any. Not saved. */
+let focusId: string | null = null
+/** Devices whose size details are expanded. */
+const infoOpen = new Set<string>()
 let filter = ''
 let urlError = ''
 let autoLuminance: number | null = null
@@ -70,6 +96,13 @@ function enabledDevices(): Device[] {
   return DEVICES.filter((d) => on.has(d.id))
 }
 
+/** The devices on the canvas: the enabled ones, or the two being compared. */
+function shownDevices(): Device[] {
+  if (!state.compare.on) return enabledDevices()
+  const ids = [...new Set([state.compare.a, state.compare.b])]
+  return ids.map((id) => DEVICE_BY_ID.get(id)!).filter(Boolean)
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 
@@ -84,6 +117,7 @@ function esc(s: string): string {
 const OS_LABEL: Record<Platform, string> = { ios: 'iOS', ipados: 'iPadOS', android: 'Android', macos: 'macOS', windows: 'Windows' }
 
 const fmt = (n: number): string => String(Math.round(n * 1000) / 1000)
+const fmt1 = (n: number): string => (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, '')
 
 /** Adds https:// (or http:// for local addresses) when the scheme is missing. Returns null if not a web address. */
 export function normalizeUrl(input: string): string | null {
@@ -145,7 +179,7 @@ app.innerHTML = `
       <button data-action="orient" data-value="landscape" id="orient-landscape">${icon('rotate', 14)}Landscape</button>
     </div>
     <div class="divider"></div>
-    <div class="zoom">
+    <div class="zoom" id="zoom-controls">
       <button class="icon-btn sm" data-action="zoom-out" title="Zoom out">${icon('minus', 14)}</button>
       <input type="range" id="zoom" min="${ZOOM_MIN * 100}" max="${ZOOM_MAX * 100}" step="1" aria-label="Canvas zoom" />
       <button class="icon-btn sm" data-action="zoom-in" title="Zoom in">${icon('plus', 14)}</button>
@@ -161,18 +195,21 @@ app.innerHTML = `
       </div>
       <div class="side-foot">
         <div class="live"><span class="dot"></span><span id="live-count"></span></div>
-        <p>Hidden devices are unloaded to save memory. ${'All screens share one login when Shared login is on.'}</p>
+        <p>Hidden devices are unloaded to save memory. All screens share one login when Shared login is on.</p>
       </div>
     </aside>
     <main class="canvas" id="canvas">
-      <div class="canvas-head">
-        <span class="grow" id="canvas-summary"></span>
-        <span>Sizes in CSS px</span>
-        <span>Background</span>
-        <div class="swatches" id="swatches"></div>
+      <div class="canvas-head" id="canvas-head"></div>
+      <div class="canvas-scroll" id="canvas-scroll">
+        <div class="grid" id="grid"><div class="empty" id="empty">Pick devices on the left to see your site on them.</div></div>
       </div>
-      <div class="canvas-scroll" id="canvas-scroll"><div class="grid" id="grid"></div></div>
     </main>
+  </div>
+  <div class="focus-backdrop" id="focus-backdrop" hidden>
+    <div class="focus-top">
+      <span class="focus-title" id="focus-title"></span>
+      <button class="btn focus-close" data-action="unfocus">${icon('close', 14)}Close <kbd>Esc</kbd></button>
+    </div>
   </div>
   <div class="popover" id="shared-popover" role="dialog" aria-label="Shared login" hidden>
     <h3>${icon('users', 16)}<span class="grow">Shared login</span>
@@ -192,9 +229,62 @@ const zoomInput = $<HTMLInputElement>('zoom')
 const grid = $<HTMLDivElement>('grid')
 const scroller = $<HTMLDivElement>('canvas-scroll')
 const popover = $<HTMLDivElement>('shared-popover')
+const backdrop = $<HTMLDivElement>('focus-backdrop')
 
 // ---------------------------------------------------------------------------
-// Rendering
+// Sizes
+
+/** Space a card needs around its screen: head, status line, size bar, stand. */
+const CARD_CHROME_H = 120
+const GRID_PAD_W = 64
+
+function bezelPad(d: Device): number {
+  return d.kind === 'laptop' || d.kind === 'desktop' ? 3 : 4
+}
+
+/** Drawing scale per device in compare mode. */
+function compareZooms(): Map<string, number> {
+  const list = shownDevices()
+  const availH = Math.max(120, scroller.clientHeight - CARD_CHROME_H - 40)
+  const availW = Math.max(200, scroller.clientWidth - GRID_PAD_W - 48 * list.length)
+  const out = new Map<string, number>()
+  const screens = list.map((d) => ({ d, s: resolveScreen(d, optionsFor(d)), cssIn: physicalSize(d, optionsFor(d)).inchesPerCssPx }))
+  if (state.compare.scale === 'css') {
+    const z = Math.min(1, availH / Math.max(...screens.map((x) => x.s.height)), availW / screens.reduce((a, x) => a + x.s.width, 0))
+    for (const x of screens) out.set(x.d.id, z)
+  } else {
+    // Same inches → same size on screen: zoom is proportional to each device's inches per CSS pixel.
+    let k = Math.min(
+      availH / Math.max(...screens.map((x) => x.s.height * x.cssIn)),
+      availW / screens.reduce((a, x) => a + x.s.width * x.cssIn, 0)
+    )
+    k = Math.min(k, 1 / Math.max(...screens.map((x) => x.cssIn)))
+    for (const x of screens) out.set(x.d.id, k * x.cssIn)
+  }
+  return out
+}
+
+/** Drawing scale of a device on the canvas, outside the focus view. */
+function canvasZoom(d: Device): number {
+  if (state.compare.on) return compareZooms().get(d.id) ?? state.zoom
+  return state.zoom
+}
+
+function focusZoom(d: Device): number {
+  const s = resolveScreen(d, optionsFor(d))
+  return Math.min(1, (window.innerWidth - 160) / s.width, (window.innerHeight - 170) / s.height)
+}
+
+function zoomFor(d: Device): number {
+  return focusId === d.id ? focusZoom(d) : canvasZoom(d)
+}
+
+function radiusFor(d: Device, z: number): number {
+  return d.kind === 'laptop' || d.kind === 'desktop' ? 3 : Math.max(4, Math.round((d.kind === 'tablet' ? 18 : 38) * z))
+}
+
+// ---------------------------------------------------------------------------
+// Rendering: sidebar
 
 function renderSidebar(): void {
   const on = new Set(state.enabled)
@@ -221,25 +311,118 @@ function renderSidebar(): void {
         <span class="count">${onCount}/${all.length}</span>
         <button class="link" data-action="group-all" data-kind="${g.kind}">${onCount === all.length ? 'None' : 'All'}</button></div>${rows}`
   }).join('')
-  $('live-count').textContent = `${state.enabled.length} live screen${state.enabled.length === 1 ? '' : 's'}`
+  const n = shownDevices().length
+  $('live-count').textContent = `${n} live screen${n === 1 ? '' : 's'}`
 }
 
-function bezelPad(d: Device): number {
-  return d.kind === 'laptop' || d.kind === 'desktop' ? 3 : 4
+// ---------------------------------------------------------------------------
+// Rendering: canvas header
+
+function deviceOptionsHtml(selected: string): string {
+  return GROUPS.map(
+    (g) =>
+      `<optgroup label="${g.label}">${DEVICES.filter((d) => d.kind === g.kind)
+        .map((d) => `<option value="${d.id}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`)
+        .join('')}</optgroup>`
+  ).join('')
 }
 
-function cardHtml(d: Device): string {
+function renderCanvasHead(): void {
+  const list = shownDevices()
+  const head = $('canvas-head')
+  if (state.compare.on) {
+    const c = state.compare
+    head.innerHTML = `
+      <span class="compare-label">${icon('compare', 14)}Device vs device</span>
+      <select class="device-select" data-action="compare-a" aria-label="First device">${deviceOptionsHtml(c.a)}</select>
+      <span class="vs">vs</span>
+      <select class="device-select" data-action="compare-b" aria-label="Second device">${deviceOptionsHtml(c.b)}</select>
+      <div class="segmented small" role="group" aria-label="Compare scale">
+        <button data-action="compare-scale" data-value="real" class="${c.scale === 'real' ? 'on' : ''}" title="Drawn in proportion to their real, physical size">Real size</button>
+        <button data-action="compare-scale" data-value="css" class="${c.scale === 'css' ? 'on' : ''}" title="Same scale for CSS pixels: what each page has to lay out">Same pixels</button>
+      </div>
+      <span class="grow"></span>
+      <button class="btn" data-action="compare-off" id="compare-off">${icon('close', 13)}Exit compare</button>`
+  } else {
+    const orientations = new Set(list.filter(canRotate).map((d) => optionsFor(d).orientation))
+    const label = orientations.size === 1 ? ([...orientations][0] === 'portrait' ? 'Portrait' : 'Landscape') : orientations.size ? 'Mixed' : 'Portrait'
+    head.innerHTML = `
+      <span class="grow" id="canvas-summary">${list.length} screen${list.length === 1 ? '' : 's'} · ${label} · ${Math.round(state.zoom * 100)}%</span>
+      <button class="btn" data-action="compare-on" id="compare-on" title="Compare two devices side by side">${icon('compare', 13)}Device vs device</button>
+      <span>Sizes in CSS px</span>
+      <span>Background</span>
+      <div class="swatches" id="swatches"></div>`
+    $('orient-portrait').classList.toggle('on', label === 'Portrait')
+    $('orient-landscape').classList.toggle('on', label === 'Landscape')
+  }
+  renderSwatches()
+}
+
+// ---------------------------------------------------------------------------
+// Rendering: device cards
+//
+// Each card holds a <webview>. Removing or moving a webview in the DOM reloads its page, so cards
+// are created once per device and then only updated in place, never re-rendered or reordered.
+
+const cards = new Map<string, HTMLElement>()
+
+function makeWebview(d: Device): WebviewElement {
+  const wv = document.createElement('webview') as WebviewElement
+  const partition = partitionFor(state.sharedLogin ? null : d.id)
+  wv.setAttribute('partition', partition)
+  wv.setAttribute('src', 'about:blank')
+  wv.dataset.partition = partition
+  // Main takes over (emulation, then the current address) once the blank page is ready.
+  wv.addEventListener('dom-ready', () => void api.registerScreen(d.id, wv.getWebContentsId()), { once: true })
+  return wv
+}
+
+function createCard(d: Device): HTMLElement {
+  const card = document.createElement('div')
+  card.className = 'card'
+  card.dataset.id = d.id
+  card.innerHTML = `
+    <div class="card-head"></div>
+    <div class="status"></div>
+    <div class="error" hidden></div>
+    <div class="slot">
+      <div class="bezel">
+        <div class="screen">
+          <div class="fold-line" hidden><span>Fold</span></div>
+        </div>
+        <span class="crease top" hidden></span><span class="crease bottom" hidden></span>
+      </div>
+    </div>
+    <div class="stand"></div>
+    <button class="size-bar" data-action="size" data-id="${d.id}" aria-expanded="false"></button>
+    <div class="size-info" hidden></div>`
+  card.querySelector('.screen')!.prepend(makeWebview(d))
+  return card
+}
+
+function updateCard(card: HTMLElement, d: Device): void {
   const o = optionsFor(d)
   const s = resolveScreen(d, o)
-  const z = state.zoom
+  const p = physicalSize(d, o)
+  const focused = focusId === d.id
+  const pad = bezelPad(d)
+
+  // Size on the canvas, and in the focus view when focused.
+  const zc = canvasZoom(d)
+  const z = zoomFor(d)
   const w = Math.round(s.width * z)
   const h = Math.round(s.height * z)
-  const pad = bezelPad(d)
-  const vs = viewStates.get(d.id)
-  const bezelKind = d.kind === 'foldable' ? 'phone' : d.kind
+  const cw = Math.round(s.width * zc)
+  const ch = Math.round(s.height * zc)
+  const radius = radiusFor(d, z)
+  card.classList.toggle('focused', focused)
+
+  // Header: a solid chip so it reads on any canvas background.
   const scaleText = d.scaling ? ` · ${Math.round(o.scale * 100)}%` : ''
   const meta = `${s.width}×${s.height} · @${fmt(s.dpr)}x · ${OS_LABEL[d.platform]}${scaleText}`
-  const controls: string[] = []
+  const controls: string[] = [
+    `<button class="icon-btn sm ${focused ? 'active' : ''}" data-action="focus" data-id="${d.id}" title="Focus view: show this screen large">${icon('eye', 13)}</button>`
+  ]
   if (d.kind === 'foldable') {
     controls.push(`<button class="icon-btn sm ${o.open ? 'active' : ''}" data-action="fold" data-id="${d.id}" title="${o.open ? 'Fold (show the outer screen)' : 'Unfold (show the inner screen)'}">${icon('fold', 13)}</button>`)
     if (o.open && d.inner?.segments) {
@@ -254,48 +437,115 @@ function cardHtml(d: Device): string {
   if (canRotate(d)) {
     controls.push(`<button class="icon-btn sm ${s.landscape ? 'active' : ''}" data-action="rotate" data-id="${d.id}" title="Rotate">${icon('rotate', 13)}</button>`)
   }
-  const crease = s.creaseAt
-    ? `<span class="crease ${s.creaseAt.orientation} top"></span><span class="crease ${s.creaseAt.orientation} bottom"></span>`
-    : ''
-  const radius = d.kind === 'laptop' || d.kind === 'desktop' ? 3 : Math.max(4, Math.round((d.kind === 'tablet' ? 18 : 38) * z))
-  const stand =
-    d.kind === 'desktop'
-      ? '<div class="stand-neck"></div><div class="stand-base"></div>'
-      : d.kind === 'laptop'
-        ? `<div class="laptop-base" style="width:${w + pad * 2 + 40}px"></div>`
-        : ''
-  return `<div class="card" data-id="${d.id}">
-    <div class="card-head" style="width:${Math.max(150, w + pad * 2)}px">
-      <div class="label"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div><div class="meta" title="${esc(meta)}">${esc(meta)}</div></div>
-      ${controls.join('')}
-    </div>
-    <div class="status ${vs?.loading ? 'loading' : ''}"></div>
-    ${vs?.error ? `<div class="error">${esc(vs.error)}</div>` : ''}
-    <div class="bezel ${bezelKind}" style="border-radius:${radius + pad}px">
-      <div class="screen" data-screen="${d.id}" style="width:${w}px;height:${h}px;border-radius:${radius}px"></div>
-      ${crease}
-    </div>
-    ${stand}
-  </div>`
+  const head = card.querySelector<HTMLElement>('.card-head')!
+  head.innerHTML = `<div class="label"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div><div class="meta" title="${esc(meta)}">${esc(meta)}</div></div>${controls.join('')}`
+  head.style.width = `${Math.max(190, cw + pad * 2)}px`
+
+  const vs = viewStates.get(d.id)
+  card.querySelector('.status')!.classList.toggle('loading', !!vs?.loading)
+  const err = card.querySelector<HTMLElement>('.error')!
+  err.hidden = !vs?.error
+  err.textContent = vs?.error ?? ''
+
+  // The slot keeps the card's place in the grid while the bezel is lifted into the focus view.
+  const slot = card.querySelector<HTMLElement>('.slot')!
+  slot.style.width = `${cw + pad * 2}px`
+  slot.style.height = `${ch + pad * 2}px`
+  const bezel = card.querySelector<HTMLElement>('.bezel')!
+  bezel.className = `bezel ${d.kind === 'foldable' ? 'phone' : d.kind}`
+  bezel.style.padding = `${pad}px`
+  bezel.style.borderRadius = `${radius + pad}px`
+  const screen = card.querySelector<HTMLElement>('.screen')!
+  screen.style.width = `${w}px`
+  screen.style.height = `${h}px`
+  screen.style.borderRadius = `${radius}px`
+
+  // The fold: a dashed line across the inner screen, plus ticks on the bezel.
+  const fold = card.querySelector<HTMLElement>('.fold-line')!
+  fold.hidden = !s.creaseAt
+  fold.className = `fold-line ${s.creaseAt?.orientation ?? ''} ${s.hinge ? 'reported' : ''}`
+  fold.title = s.hinge ? 'Fold, reported to the page as two viewport segments' : 'Where the screen folds'
+  for (const tick of card.querySelectorAll<HTMLElement>('.crease')) {
+    tick.hidden = !s.creaseAt
+    tick.classList.toggle('vertical', s.creaseAt?.orientation === 'vertical')
+    tick.classList.toggle('horizontal', s.creaseAt?.orientation === 'horizontal')
+  }
+
+  const stand = card.querySelector<HTMLElement>('.stand')!
+  stand.className = `stand ${d.kind}`
+  stand.style.width = d.kind === 'laptop' ? `${cw + pad * 2 + 40}px` : ''
+
+  // Size bar: physical size and real pixels; click for the details.
+  const open = infoOpen.has(d.id)
+  const bar = card.querySelector<HTMLElement>('.size-bar')!
+  bar.setAttribute('aria-expanded', String(open))
+  bar.innerHTML = `${icon('ruler', 12)}<span>${fmt1(p.inches)}″ · ${p.pixelWidth}×${p.pixelHeight} px</span>${icon('chevron', 12)}`
+  bar.title = 'Screen size: physical and pixels'
+  const info = card.querySelector<HTMLElement>('.size-info')!
+  info.hidden = !open
+  if (open) {
+    const mm = (n: number): number => Math.round(n * 25.4)
+    info.innerHTML = `
+      <div><span>Screen</span><b>${fmt1(p.inches)}″ diagonal</b></div>
+      <div><span>Physical</span><b>${fmt1(p.widthIn)} × ${fmt1(p.heightIn)} in · ${mm(p.widthIn)} × ${mm(p.heightIn)} mm</b></div>
+      <div><span>Pixels</span><b>${p.pixelWidth} × ${p.pixelHeight} · ${Math.round(p.ppi)} ppi</b></div>
+      <div><span>CSS pixels</span><b>${s.width} × ${s.height} @${fmt(s.dpr)}x</b></div>
+      ${d.scaling ? `<div><span>OS scaling</span><b>${Math.round(o.scale * 100)}%</b></div>` : ''}
+      ${d.verified === false ? '<p>Sizes not yet checked on a real device.</p>' : ''}
+      ${d.brand === 'Generic' ? '<p>Typical screen size for this resolution.</p>' : ''}`
+  }
 }
 
 function renderCanvas(): void {
-  const list = enabledDevices()
-  grid.innerHTML = list.length
-    ? list.map(cardHtml).join('')
-    : '<div class="empty">Pick devices on the left to see your site on them.</div>'
-  const orientations = new Set(list.filter(canRotate).map((d) => optionsFor(d).orientation))
-  const label = orientations.size === 1 ? ([...orientations][0] === 'portrait' ? 'Portrait' : 'Landscape') : orientations.size ? 'Mixed' : 'Portrait'
-  $('canvas-summary').textContent = `${list.length} screen${list.length === 1 ? '' : 's'} · ${label} · ${Math.round(state.zoom * 100)}%`
-  $('orient-portrait').classList.toggle('on', label === 'Portrait')
-  $('orient-landscape').classList.toggle('on', label === 'Landscape')
-  scheduleLayout()
+  const list = shownDevices()
+  const ids = new Set(list.map((d) => d.id))
+  for (const [id, card] of cards) {
+    if (!ids.has(id)) {
+      card.remove()
+      cards.delete(id)
+      viewStates.delete(id)
+      infoOpen.delete(id)
+    }
+  }
+  if (focusId && !ids.has(focusId)) focusId = null
+  let prev: HTMLElement | null = null
+  for (const d of list) {
+    let card = cards.get(d.id)
+    if (!card) {
+      card = createCard(d)
+      cards.set(d.id, card)
+      if (prev) prev.after(card)
+      else grid.prepend(card)
+    } else {
+      // Shared login switched: a screen's session can only be set before its page loads,
+      // so give it a fresh webview in the right session.
+      const wv = card.querySelector<WebviewElement>('webview')!
+      const partition = partitionFor(state.sharedLogin ? null : d.id)
+      if (wv.dataset.partition !== partition) wv.replaceWith(makeWebview(d))
+    }
+    updateCard(card, d)
+    prev = card
+  }
+  $('empty').hidden = list.length > 0
+  renderCanvasHead()
+  renderFocus()
+}
+
+function renderFocus(): void {
+  const d = focusId ? DEVICE_BY_ID.get(focusId) : undefined
+  backdrop.hidden = !d
+  if (d) {
+    const s = resolveScreen(d, optionsFor(d))
+    $('focus-title').textContent = `${d.name} · ${s.width}×${s.height} · ${Math.round(focusZoom(d) * 100)}%`
+  }
 }
 
 function renderToolbar(): void {
   zoomInput.value = String(Math.round(state.zoom * 100))
   $('zoom-pct').textContent = `${Math.round(state.zoom * 100)}%`
-  const states = [...viewStates.values()].filter((v) => state.enabled.includes(v.deviceId))
+  $('zoom-controls').classList.toggle('disabled', state.compare.on)
+  zoomInput.disabled = state.compare.on
+  const states = [...viewStates.values()]
   $<HTMLButtonElement>('btn-back').disabled = !states.some((v) => v.canGoBack)
   $<HTMLButtonElement>('btn-forward').disabled = !states.some((v) => v.canGoForward)
   const shownUrl = states.find((v) => v.url.startsWith('http'))?.url ?? state.url
@@ -303,7 +553,6 @@ function renderToolbar(): void {
   $('url-error').textContent = urlError
   $('shared-label').textContent = state.sharedLogin ? 'Shared login on' : 'Separate logins'
   $('shared-switch').setAttribute('aria-checked', String(state.sharedLogin))
-  renderSwatches()
 }
 
 const BACKGROUNDS: { value: Background; label: string; css: string }[] = [
@@ -314,9 +563,12 @@ const BACKGROUNDS: { value: Background; label: string; css: string }[] = [
 ]
 
 function renderSwatches(): void {
-  $('swatches').innerHTML = BACKGROUNDS.map(
-    (b) => `<button class="swatch ${state.background === b.value ? 'on' : ''}" data-action="bg" data-value="${b.value}" title="${b.label}" aria-label="Background: ${b.label}"><span style="background:${b.css}"></span></button>`
-  ).join('')
+  const el = document.getElementById('swatches')
+  if (el) {
+    el.innerHTML = BACKGROUNDS.map(
+      (b) => `<button class="swatch ${state.background === b.value ? 'on' : ''}" data-action="bg" data-value="${b.value}" title="${b.label}" aria-label="Background: ${b.label}"><span style="background:${b.css}"></span></button>`
+    ).join('')
+  }
   applyBackground()
 }
 
@@ -340,16 +592,7 @@ function applyBackground(): void {
   }
   const canvas = $('canvas')
   canvas.style.setProperty('--canvas-bg', color ?? 'var(--bg-canvas)')
-  if (tone === 'light') {
-    canvas.style.setProperty('--text', '#14171d')
-    canvas.style.setProperty('--muted', '#3c414b')
-  } else if (tone === 'dark') {
-    canvas.style.setProperty('--text', '#e8eaf0')
-    canvas.style.setProperty('--muted', '#8a909c')
-  } else {
-    canvas.style.removeProperty('--text')
-    canvas.style.removeProperty('--muted')
-  }
+  canvas.dataset.tone = tone ?? ''
 }
 
 function renderAll(): void {
@@ -359,53 +602,17 @@ function renderAll(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Main-process sync and layout
+// Main-process sync
 
-let syncing = false
-let syncAgain = false
-
-async function syncViews(): Promise<void> {
-  if (syncing) {
-    syncAgain = true
-    return
-  }
-  syncing = true
-  try {
-    const requests: ViewRequest[] = enabledDevices().map((d) => ({ deviceId: d.id, options: { ...optionsFor(d) } }))
-    await api.syncViews(requests, state.zoom)
-  } finally {
-    syncing = false
-  }
-  scheduleLayout()
-  if (syncAgain) {
-    syncAgain = false
-    void syncViews()
-  }
-}
-
-let layoutFrame = 0
-function scheduleLayout(): void {
-  if (layoutFrame) return
-  layoutFrame = requestAnimationFrame(() => {
-    layoutFrame = 0
-    const r = scroller.getBoundingClientRect()
-    const canvas = { x: r.left + scroller.clientLeft, y: r.top + scroller.clientTop, width: scroller.clientWidth, height: scroller.clientHeight }
-    const views = [...grid.querySelectorAll<HTMLElement>('[data-screen]')].map((el) => {
-      const b = el.getBoundingClientRect()
-      return {
-        deviceId: el.dataset.screen!,
-        rect: { x: b.left - canvas.x, y: b.top - canvas.y, width: b.width, height: b.height },
-        radius: parseFloat(el.style.borderRadius) || 0
-      }
-    })
-    api.layout({ canvas, views, zoom: state.zoom })
-  })
+function syncScreens(): void {
+  const requests: ScreenRequest[] = shownDevices().map((d) => ({ deviceId: d.id, options: { ...optionsFor(d) }, zoom: zoomFor(d) }))
+  void api.syncScreens(requests)
 }
 
 function commit(opts: { sync?: boolean } = {}): void {
   save()
   renderAll()
-  if (opts.sync !== false) void syncViews()
+  if (opts.sync !== false) syncScreens()
 }
 
 // ---------------------------------------------------------------------------
@@ -419,8 +626,8 @@ function setZoom(z: number): void {
 function fitZoom(): void {
   const list = enabledDevices()
   if (!list.length) return
-  const availH = scroller.clientHeight - 110
-  const availW = scroller.clientWidth - 80
+  const availH = scroller.clientHeight - CARD_CHROME_H - 20
+  const availW = scroller.clientWidth - GRID_PAD_W - 16
   let z = ZOOM_MAX
   for (const d of list) {
     const s = resolveScreen(d, optionsFor(d))
@@ -458,14 +665,18 @@ function setPopover(open: boolean): void {
   }
   popover.hidden = !open
   pill.setAttribute('aria-expanded', String(open))
-  // Device screens are native views drawn above the page, so hide them while the popover is open.
-  api.setOverlayHidden(open)
+}
+
+function setFocus(id: string | null): void {
+  focusId = id
+  commit()
 }
 
 app.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]')
   if (!target) {
     if (!popover.hidden && !(e.target as HTMLElement).closest('#shared-popover')) setPopover(false)
+    if (focusId && e.target === backdrop) setFocus(null)
     return
   }
   const id = target.dataset.id ?? ''
@@ -523,10 +734,35 @@ app.addEventListener('click', (e) => {
       optionsFor(device).segments = !optionsFor(device).segments
       commit()
       break
+    case 'focus':
+      setFocus(focusId === id ? null : id)
+      break
+    case 'unfocus':
+      setFocus(null)
+      break
+    case 'size':
+      if (infoOpen.has(id)) infoOpen.delete(id)
+      else infoOpen.add(id)
+      commit({ sync: false })
+      break
+    case 'compare-on':
+      state.compare.on = true
+      focusId = null
+      commit()
+      break
+    case 'compare-off':
+      state.compare.on = false
+      focusId = null
+      commit()
+      break
+    case 'compare-scale':
+      state.compare.scale = target.dataset.value === 'css' ? 'css' : 'real'
+      commit()
+      break
     case 'bg':
       state.background = (target.dataset.value as Background) ?? 'auto'
       save()
-      renderToolbar()
+      renderSwatches()
       if (state.background === 'auto') void refreshAutoBackground()
       break
     case 'shared-pill':
@@ -534,9 +770,7 @@ app.addEventListener('click', (e) => {
       break
     case 'shared-switch':
       state.sharedLogin = !state.sharedLogin
-      save()
-      renderToolbar()
-      void api.setSharedLogin(state.sharedLogin).then(scheduleLayout)
+      commit()
       break
     case 'clear-logins':
       if (confirm('Sign out everywhere? This deletes cookies and saved site data for every screen in ViewTuned. Pages will reload.')) {
@@ -549,12 +783,24 @@ app.addEventListener('click', (e) => {
 
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLElement
-  if (el instanceof HTMLSelectElement && el.dataset.action === 'scale') {
-    const d = DEVICE_BY_ID.get(el.dataset.id ?? '')
-    if (d) {
-      optionsFor(d).scale = effectiveScale(d, Number(el.value))
-      commit()
+  if (!(el instanceof HTMLSelectElement)) return
+  switch (el.dataset.action) {
+    case 'scale': {
+      const d = DEVICE_BY_ID.get(el.dataset.id ?? '')
+      if (d) {
+        optionsFor(d).scale = effectiveScale(d, Number(el.value))
+        commit()
+      }
+      break
     }
+    case 'compare-a':
+    case 'compare-b':
+      if (DEVICE_BY_ID.has(el.value)) {
+        if (el.dataset.action === 'compare-a') state.compare.a = el.value
+        else state.compare.b = el.value
+        commit()
+      }
+      break
   }
 })
 
@@ -575,7 +821,10 @@ $<HTMLInputElement>('filter').addEventListener('input', (e) => {
 })
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !popover.hidden) setPopover(false)
+  if (e.key === 'Escape') {
+    if (!popover.hidden) setPopover(false)
+    else if (focusId) setFocus(null)
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l') {
     e.preventDefault()
     urlInput.focus()
@@ -583,10 +832,15 @@ document.addEventListener('keydown', (e) => {
   }
 })
 
-scroller.addEventListener('scroll', scheduleLayout, { passive: true })
-window.addEventListener('resize', scheduleLayout)
-new ResizeObserver(scheduleLayout).observe(scroller)
-new ResizeObserver(scheduleLayout).observe(grid)
+// Compare and focus sizes follow the window size.
+let resizeFrame = 0
+window.addEventListener('resize', () => {
+  if (resizeFrame || (!state.compare.on && !focusId)) return
+  resizeFrame = requestAnimationFrame(() => {
+    resizeFrame = 0
+    commit()
+  })
+})
 
 // ---------------------------------------------------------------------------
 // Page state from the device screens
@@ -598,19 +852,13 @@ async function refreshAutoBackground(): Promise<void> {
 }
 
 api.onViewState((vs) => {
+  if (!cards.has(vs.deviceId)) return
   viewStates.set(vs.deviceId, vs)
-  const card = grid.querySelector<HTMLElement>(`.card[data-id="${CSS.escape(vs.deviceId)}"]`)
-  if (card) {
-    card.querySelector('.status')?.classList.toggle('loading', vs.loading)
-    const existing = card.querySelector('.error')
-    if (vs.error && !existing) {
-      card.querySelector('.status')?.insertAdjacentHTML('afterend', `<div class="error">${esc(vs.error)}</div>`)
-      scheduleLayout()
-    } else if (!vs.error && existing) {
-      existing.remove()
-      scheduleLayout()
-    } else if (vs.error && existing) existing.textContent = vs.error
-  }
+  const card = cards.get(vs.deviceId)!
+  card.querySelector('.status')?.classList.toggle('loading', vs.loading)
+  const err = card.querySelector<HTMLElement>('.error')!
+  err.hidden = !vs.error
+  err.textContent = vs.error ?? ''
   renderToolbar()
   if (!vs.loading && state.background === 'auto') {
     clearTimeout(sampleTimer)
@@ -623,9 +871,8 @@ api.onViewState((vs) => {
 
 urlInput.value = state.url
 renderAll()
+syncScreens()
 void (async () => {
-  await api.setSharedLogin(state.sharedLogin)
-  await syncViews()
   if (state.url) await go(state.url)
   else urlInput.focus()
 })()

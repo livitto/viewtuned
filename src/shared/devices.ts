@@ -12,6 +12,7 @@
  *   resolution, and the page sees width / scale (e.g. 4K at 150% = 2560×1440).
  * - `verified: false` marks values that come from third-party viewport tables
  *   and still need checking on a real device.
+ * - `inches`: the screen diagonal, used for physical sizes and "real size" comparison.
  * - `defaultOn: true` devices are shown on first launch.
  */
 
@@ -22,6 +23,8 @@ export interface InnerScreen {
   width: number
   height: number
   dpr: number
+  /** Diagonal of the unfolded screen, in inches. */
+  inches: number
   /** Direction of the fold line in the natural orientation. */
   hinge: 'vertical' | 'horizontal'
   /** Whether the browser on this device can report the fold to the page (CSS viewport segments). */
@@ -38,6 +41,8 @@ export interface Device {
   width: number
   height: number
   dpr: number
+  /** Screen diagonal in inches. Generic laptops and monitors use a typical size for their resolution. */
+  inches: number
   /** Emulate a mobile browser: honours <meta name="viewport">, mobile scrollbars, etc. */
   mobile: boolean
   touch: boolean
@@ -59,55 +64,55 @@ export const GROUPS: { kind: DeviceKind; label: string }[] = [
 
 export const DEVICES: Device[] = [
   // ---- Phones: Apple
-  { id: 'iphone-se', name: 'iPhone SE', brand: 'Apple', kind: 'phone', year: 2022, platform: 'ios', width: 375, height: 667, dpr: 2, mobile: true, touch: true, defaultOn: true },
-  { id: 'iphone-13', name: 'iPhone 13', brand: 'Apple', kind: 'phone', year: 2021, platform: 'ios', width: 390, height: 844, dpr: 3, mobile: true, touch: true, note: 'Same size: iPhone 12, 14, 16e, 17e' },
-  { id: 'iphone-16', name: 'iPhone 16', brand: 'Apple', kind: 'phone', year: 2024, platform: 'ios', width: 393, height: 852, dpr: 3, mobile: true, touch: true, defaultOn: true, note: 'Same size: iPhone 14 Pro, 15, 15 Pro' },
-  { id: 'iphone-17', name: 'iPhone 17', brand: 'Apple', kind: 'phone', year: 2025, platform: 'ios', width: 402, height: 874, dpr: 3, mobile: true, touch: true },
-  { id: 'iphone-air', name: 'iPhone Air', brand: 'Apple', kind: 'phone', year: 2025, platform: 'ios', width: 420, height: 912, dpr: 3, mobile: true, touch: true },
-  { id: 'iphone-18-pro', name: 'iPhone 18 Pro', brand: 'Apple', kind: 'phone', year: 2026, platform: 'ios', width: 402, height: 874, dpr: 3, mobile: true, touch: true },
-  { id: 'iphone-18-pro-max', name: 'iPhone 18 Pro Max', brand: 'Apple', kind: 'phone', year: 2026, platform: 'ios', width: 440, height: 956, dpr: 3, mobile: true, touch: true, defaultOn: true, note: 'Same size: iPhone 16 Pro Max, 17 Pro Max' },
+  { id: 'iphone-se', name: 'iPhone SE', brand: 'Apple', kind: 'phone', year: 2022, platform: 'ios', width: 375, height: 667, dpr: 2, inches: 4.7, mobile: true, touch: true, defaultOn: true },
+  { id: 'iphone-13', name: 'iPhone 13', brand: 'Apple', kind: 'phone', year: 2021, platform: 'ios', width: 390, height: 844, dpr: 3, inches: 6.1, mobile: true, touch: true, note: 'Same size: iPhone 12, 14, 16e, 17e' },
+  { id: 'iphone-16', name: 'iPhone 16', brand: 'Apple', kind: 'phone', year: 2024, platform: 'ios', width: 393, height: 852, dpr: 3, inches: 6.1, mobile: true, touch: true, defaultOn: true, note: 'Same size: iPhone 14 Pro, 15, 15 Pro' },
+  { id: 'iphone-17', name: 'iPhone 17', brand: 'Apple', kind: 'phone', year: 2025, platform: 'ios', width: 402, height: 874, dpr: 3, inches: 6.3, mobile: true, touch: true },
+  { id: 'iphone-air', name: 'iPhone Air', brand: 'Apple', kind: 'phone', year: 2025, platform: 'ios', width: 420, height: 912, dpr: 3, inches: 6.5, mobile: true, touch: true },
+  { id: 'iphone-18-pro', name: 'iPhone 18 Pro', brand: 'Apple', kind: 'phone', year: 2026, platform: 'ios', width: 402, height: 874, dpr: 3, inches: 6.3, mobile: true, touch: true },
+  { id: 'iphone-18-pro-max', name: 'iPhone 18 Pro Max', brand: 'Apple', kind: 'phone', year: 2026, platform: 'ios', width: 440, height: 956, dpr: 3, inches: 6.9, mobile: true, touch: true, defaultOn: true, note: 'Same size: iPhone 16 Pro Max, 17 Pro Max' },
   // ---- Phones: Android
-  { id: 'galaxy-s25', name: 'Galaxy S25', brand: 'Samsung', kind: 'phone', year: 2025, platform: 'android', width: 360, height: 780, dpr: 3, mobile: true, touch: true, defaultOn: true },
-  { id: 'galaxy-s26-ultra', name: 'Galaxy S26 Ultra', brand: 'Samsung', kind: 'phone', year: 2026, platform: 'android', width: 412, height: 891, dpr: 3.5, mobile: true, touch: true, verified: false },
-  { id: 'pixel-9', name: 'Pixel 9', brand: 'Google', kind: 'phone', year: 2024, platform: 'android', width: 412, height: 924, dpr: 2.625, mobile: true, touch: true },
-  { id: 'pixel-10', name: 'Pixel 10', brand: 'Google', kind: 'phone', year: 2025, platform: 'android', width: 412, height: 924, dpr: 2.625, mobile: true, touch: true, defaultOn: true, verified: false },
+  { id: 'galaxy-s25', name: 'Galaxy S25', brand: 'Samsung', kind: 'phone', year: 2025, platform: 'android', width: 360, height: 780, dpr: 3, inches: 6.2, mobile: true, touch: true, defaultOn: true },
+  { id: 'galaxy-s26-ultra', name: 'Galaxy S26 Ultra', brand: 'Samsung', kind: 'phone', year: 2026, platform: 'android', width: 412, height: 891, dpr: 3.5, inches: 6.9, mobile: true, touch: true, verified: false },
+  { id: 'pixel-9', name: 'Pixel 9', brand: 'Google', kind: 'phone', year: 2024, platform: 'android', width: 412, height: 924, dpr: 2.625, inches: 6.3, mobile: true, touch: true },
+  { id: 'pixel-10', name: 'Pixel 10', brand: 'Google', kind: 'phone', year: 2025, platform: 'android', width: 412, height: 924, dpr: 2.625, inches: 6.3, mobile: true, touch: true, defaultOn: true, verified: false },
 
   // ---- Tablets (iPadOS Safari sends a Mac user agent by default)
-  { id: 'ipad-mini', name: 'iPad mini', brand: 'Apple', kind: 'tablet', year: 2024, platform: 'ipados', width: 744, height: 1133, dpr: 2, mobile: true, touch: true, defaultOn: true },
-  { id: 'ipad-11', name: 'iPad 11"', brand: 'Apple', kind: 'tablet', year: 2025, platform: 'ipados', width: 820, height: 1180, dpr: 2, mobile: true, touch: true, note: 'Same size: iPad 10th gen, iPad Air 11"' },
-  { id: 'ipad-pro-11', name: 'iPad Pro 11"', brand: 'Apple', kind: 'tablet', year: 2024, platform: 'ipados', width: 834, height: 1210, dpr: 2, mobile: true, touch: true, defaultOn: true },
-  { id: 'ipad-air-13', name: 'iPad Air 13"', brand: 'Apple', kind: 'tablet', year: 2025, platform: 'ipados', width: 1024, height: 1366, dpr: 2, mobile: true, touch: true },
-  { id: 'ipad-pro-13', name: 'iPad Pro 13"', brand: 'Apple', kind: 'tablet', year: 2024, platform: 'ipados', width: 1032, height: 1376, dpr: 2, mobile: true, touch: true },
-  { id: 'galaxy-tab-s9', name: 'Galaxy Tab S9', brand: 'Samsung', kind: 'tablet', year: 2023, platform: 'android', width: 800, height: 1280, dpr: 2, mobile: true, touch: true },
+  { id: 'ipad-mini', name: 'iPad mini', brand: 'Apple', kind: 'tablet', year: 2024, platform: 'ipados', width: 744, height: 1133, dpr: 2, inches: 8.3, mobile: true, touch: true, defaultOn: true },
+  { id: 'ipad-11', name: 'iPad 11"', brand: 'Apple', kind: 'tablet', year: 2025, platform: 'ipados', width: 820, height: 1180, dpr: 2, inches: 11, mobile: true, touch: true, note: 'Same size: iPad 10th gen, iPad Air 11"' },
+  { id: 'ipad-pro-11', name: 'iPad Pro 11"', brand: 'Apple', kind: 'tablet', year: 2024, platform: 'ipados', width: 834, height: 1210, dpr: 2, inches: 11.1, mobile: true, touch: true, defaultOn: true },
+  { id: 'ipad-air-13', name: 'iPad Air 13"', brand: 'Apple', kind: 'tablet', year: 2025, platform: 'ipados', width: 1024, height: 1366, dpr: 2, inches: 12.9, mobile: true, touch: true },
+  { id: 'ipad-pro-13', name: 'iPad Pro 13"', brand: 'Apple', kind: 'tablet', year: 2024, platform: 'ipados', width: 1032, height: 1376, dpr: 2, inches: 13, mobile: true, touch: true },
+  { id: 'galaxy-tab-s9', name: 'Galaxy Tab S9', brand: 'Samsung', kind: 'tablet', year: 2023, platform: 'android', width: 800, height: 1280, dpr: 2, inches: 11, mobile: true, touch: true },
 
   // ---- Foldables
   {
     id: 'galaxy-z-fold-5', name: 'Galaxy Z Fold 5', brand: 'Samsung', kind: 'foldable', year: 2023, platform: 'android',
-    width: 344, height: 882, dpr: 3, mobile: true, touch: true, defaultOn: true,
-    inner: { width: 882, height: 1104, dpr: 2.625, hinge: 'vertical', segments: true },
+    width: 344, height: 882, dpr: 3, inches: 6.2, mobile: true, touch: true, defaultOn: true,
+    inner: { width: 882, height: 1104, dpr: 2.625, inches: 7.6, hinge: 'vertical', segments: true },
     verified: false, note: 'Chrome DevTools preset sizes'
   },
   {
     id: 'iphone-duo', name: 'iPhone Duo', brand: 'Apple', kind: 'foldable', year: 2026, platform: 'ios',
-    width: 466, height: 678, dpr: 3, mobile: true, touch: true,
-    inner: { width: 951, height: 669, dpr: 3, hinge: 'vertical', segments: false },
+    width: 466, height: 678, dpr: 3, inches: 5.4, mobile: true, touch: true,
+    inner: { width: 951, height: 669, dpr: 3, inches: 7.6, hinge: 'vertical', segments: false },
     verified: false, note: 'Screen size in points. Safari’s side toolbar makes pages narrower (about 382 px closed).'
   },
 
   // ---- Laptops
-  { id: 'macbook-air-13', name: 'MacBook Air 13"', brand: 'Apple', kind: 'laptop', year: 2024, platform: 'macos', width: 1470, height: 956, dpr: 2, mobile: false, touch: false },
-  { id: 'macbook-pro-14', name: 'MacBook Pro 14"', brand: 'Apple', kind: 'laptop', year: 2024, platform: 'macos', width: 1512, height: 982, dpr: 2, mobile: false, touch: false },
-  { id: 'laptop-1280', name: 'Laptop 1280', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1280, height: 800, dpr: 1, mobile: false, touch: false },
-  { id: 'laptop-hd', name: 'Laptop HD', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1366, height: 768, dpr: 1, mobile: false, touch: false },
-  { id: 'laptop-fhd-125', name: 'Windows laptop FHD', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1920, height: 1080, dpr: 1, mobile: false, touch: false, scaling: [1, 1.25, 1.5], defaultScale: 1.25 },
+  { id: 'macbook-air-13', name: 'MacBook Air 13"', brand: 'Apple', kind: 'laptop', year: 2024, platform: 'macos', width: 1470, height: 956, dpr: 2, inches: 13.6, mobile: false, touch: false },
+  { id: 'macbook-pro-14', name: 'MacBook Pro 14"', brand: 'Apple', kind: 'laptop', year: 2024, platform: 'macos', width: 1512, height: 982, dpr: 2, inches: 14.2, mobile: false, touch: false },
+  { id: 'laptop-1280', name: 'Laptop 1280', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1280, height: 800, dpr: 1, inches: 13.3, mobile: false, touch: false },
+  { id: 'laptop-hd', name: 'Laptop HD', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1366, height: 768, dpr: 1, inches: 15.6, mobile: false, touch: false },
+  { id: 'laptop-fhd-125', name: 'Windows laptop FHD', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1920, height: 1080, dpr: 1, inches: 15.6, mobile: false, touch: false, scaling: [1, 1.25, 1.5], defaultScale: 1.25 },
 
   // ---- Desktops & monitors (width/height = native panel pixels; page sees width / scale)
-  { id: 'desktop-1440', name: 'Desktop 1440', brand: 'Generic', kind: 'desktop', platform: 'macos', width: 1440, height: 900, dpr: 1, mobile: false, touch: false, defaultOn: true },
-  { id: 'monitor-fhd', name: 'Full HD', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 1920, height: 1080, dpr: 1, mobile: false, touch: false, scaling: [1, 1.25, 1.5] },
-  { id: 'monitor-qhd', name: 'QHD 1440p', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 2560, height: 1440, dpr: 1, mobile: false, touch: false, scaling: [1, 1.25, 1.5] },
-  { id: 'monitor-4k', name: '4K UHD', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 3840, height: 2160, dpr: 1, mobile: false, touch: false, scaling: [1, 1.5, 2], defaultScale: 1.5 },
-  { id: 'monitor-ultrawide', name: 'Ultrawide 21:9', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 3440, height: 1440, dpr: 1, mobile: false, touch: false, scaling: [1, 1.25] },
-  { id: 'monitor-super-ultrawide', name: 'Super ultrawide 32:9', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 5120, height: 1440, dpr: 1, mobile: false, touch: false, scaling: [1, 1.25] }
+  { id: 'desktop-1440', name: 'Desktop 1440', brand: 'Generic', kind: 'desktop', platform: 'macos', width: 1440, height: 900, dpr: 1, inches: 19, mobile: false, touch: false, defaultOn: true },
+  { id: 'monitor-fhd', name: 'Full HD', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 1920, height: 1080, dpr: 1, inches: 24, mobile: false, touch: false, scaling: [1, 1.25, 1.5] },
+  { id: 'monitor-qhd', name: 'QHD 1440p', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 2560, height: 1440, dpr: 1, inches: 27, mobile: false, touch: false, scaling: [1, 1.25, 1.5] },
+  { id: 'monitor-4k', name: '4K UHD', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 3840, height: 2160, dpr: 1, inches: 27, mobile: false, touch: false, scaling: [1, 1.5, 2], defaultScale: 1.5 },
+  { id: 'monitor-ultrawide', name: 'Ultrawide 21:9', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 3440, height: 1440, dpr: 1, inches: 34, mobile: false, touch: false, scaling: [1, 1.25] },
+  { id: 'monitor-super-ultrawide', name: 'Super ultrawide 32:9', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 5120, height: 1440, dpr: 1, inches: 49, mobile: false, touch: false, scaling: [1, 1.25] }
 ]
 
 export const DEVICE_BY_ID = new Map(DEVICES.map((d) => [d.id, d]))

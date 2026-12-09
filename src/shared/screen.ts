@@ -77,3 +77,37 @@ export function resolveScreen(d: Device, o: DeviceOptions): ResolvedScreen {
 export function defaultOptions(d: Device, orientation: Orientation = 'portrait'): DeviceOptions {
   return { orientation, open: false, segments: false, scale: effectiveScale(d, undefined) }
 }
+
+export interface PhysicalSize {
+  /** Diagonal in inches. */
+  inches: number
+  /** Physical (panel) pixels in the current orientation. */
+  pixelWidth: number
+  pixelHeight: number
+  /** Physical width and height in inches, in the current orientation. */
+  widthIn: number
+  heightIn: number
+  ppi: number
+  /** Inches per CSS pixel: how big one CSS pixel is on this screen. */
+  inchesPerCssPx: number
+}
+
+/** Real-world size of the screen the page currently sees. */
+export function physicalSize(d: Device, o: DeviceOptions): PhysicalSize {
+  const s = resolveScreen(d, o)
+  const useInner = d.kind === 'foldable' && o.open && !!d.inner
+  const inches = useInner ? d.inner!.inches : d.inches
+  const pixelWidth = Math.round(s.width * s.dpr)
+  const pixelHeight = Math.round(s.height * s.dpr)
+  const diagPx = Math.hypot(pixelWidth, pixelHeight)
+  const ppi = diagPx / inches
+  return {
+    inches,
+    pixelWidth,
+    pixelHeight,
+    widthIn: pixelWidth / ppi,
+    heightIn: pixelHeight / ppi,
+    ppi,
+    inchesPerCssPx: inches / Math.hypot(s.width, s.height)
+  }
+}

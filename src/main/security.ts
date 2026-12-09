@@ -1,6 +1,6 @@
 import { app, session, shell, type Session, type WebContents } from 'electron'
+import { isDevicePartition, partitionFor } from '../shared/session'
 
-const SHARED_PARTITION = 'persist:viewtuned'
 const configured = new WeakSet<Session>()
 
 /** http(s) only: no file://, javascript:, data: or custom app protocols in device screens. */
@@ -14,11 +14,10 @@ export function isAllowedPageUrl(raw: string): boolean {
 }
 
 /**
- * The session a device screen uses. `null` = the shared login session.
+ * The session for a device partition, with the preview rules applied once.
  * Everything in these sessions (cookies, storage, cache) stays on this computer.
  */
-export function deviceSession(deviceId: string | null): Session {
-  const partition = deviceId ? `${SHARED_PARTITION}-${deviceId.replace(/[^a-z0-9-]/gi, '')}` : SHARED_PARTITION
+export function deviceSession(partition: string = partitionFor(null)): Session {
   const ses = session.fromPartition(partition)
   if (!configured.has(ses)) {
     configured.add(ses)
@@ -32,10 +31,26 @@ export function deviceSession(deviceId: string | null): Session {
   return ses
 }
 
-/** Applies navigation rules to every webContents the app creates. */
+/** Applies navigation and embedding rules to every webContents the app creates. */
 export function installNavigationGuards(isAppContents: (wc: WebContents) => boolean, isAppUrl: (url: string) => boolean): void {
   app.on('web-contents-created', (_event, contents: WebContents) => {
-    contents.on('will-attach-webview', (e) => e.preventDefault())
+    // Device screens are <webview>s in the app UI. Only the UI may create them, only blank and in
+    // a device partition, and always sandboxed with no preload or Node.js.
+    contents.on('will-attach-webview', (e, prefs, params) => {
+      if (!isAppContents(contents) || params.src !== 'about:blank' || !isDevicePartition(params.partition)) {
+        e.preventDefault()
+        return
+      }
+      delete prefs.preload
+      prefs.nodeIntegration = false
+      prefs.nodeIntegrationInSubFrames = false
+      prefs.contextIsolation = true
+      prefs.sandbox = true
+      prefs.webSecurity = true
+      prefs.allowRunningInsecureContent = false
+      delete (params as Record<string, unknown>).allowpopups // pages never open real windows
+      deviceSession(params.partition)
+    })
 
     contents.on('will-navigate', (e, url) => {
       if (isAppContents(contents)) {

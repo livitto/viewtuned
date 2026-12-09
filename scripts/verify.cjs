@@ -55,7 +55,8 @@ async function settle(urlPrefix = 'http', timeout = 45000) {
   await sleep(800)
   while (Date.now() - start < timeout) {
     const all = [...screens().values()]
-    if (all.length && all.every((wc) => !wc.isLoading() && wc.getURL().startsWith(urlPrefix))) return
+    const cards = await ui(`document.querySelectorAll('.card').length`)
+    if (all.length && all.length === cards && all.every((wc) => !wc.isLoading() && wc.getURL().startsWith(urlPrefix))) return
     await sleep(400)
   }
   throw new Error(`Timed out waiting for screens to load ${urlPrefix}`)
@@ -78,46 +79,24 @@ async function measure() {
   return out
 }
 
-// Device screens are native views, so a window capture shows only the UI. This rebuilds what the
-// user sees: the UI capture with every screen's own capture placed at its on-screen position.
-async function composite(tag) {
-  const { BrowserWindow } = require('electron')
-  const win = vt().window
-  const ui = (await win.capturePage()).toDataURL()
-  const [w, h] = win.getContentSize()
-  const clip = vt().views.canvasRect()
-  const rects = vt().views.screenRects()
-  let layers = ''
-  for (const [id, wc] of screens()) {
-    const r = rects.get(id)
-    if (!r || r.x < -1000) continue
-    const shot = await wc.debugger.sendCommand('Page.captureScreenshot', { format: 'jpeg', quality: 85 })
-    layers += `<img src="data:image/jpeg;base64,${shot.data}" style="position:absolute;left:${r.x - clip.x}px;top:${r.y - clip.y}px;width:${r.width}px;height:${r.height}px;border-radius:${id.includes('desktop') || id.includes('monitor') || id.includes('laptop') || id.includes('macbook') ? 3 : 10}px">`
-  }
-  const html = `<body style="margin:0;width:${w}px;height:${h}px;position:relative;overflow:hidden">
-    <img src="${ui}" style="position:absolute;inset:0;width:${w}px;height:${h}px">
-    <div style="position:absolute;left:${clip.x}px;top:${clip.y}px;width:${clip.width}px;height:${clip.height}px;overflow:hidden">${layers}</div></body>`
-  const off = new BrowserWindow({ show: false, width: w, height: h, useContentSize: true, webPreferences: { offscreen: true, javascript: false } })
-  const file = path.join(profile, `composite-${tag}.html`)
-  fs.writeFileSync(file, html)
-  await off.loadFile(file)
-  await sleep(500)
-  fs.writeFileSync(path.join(outDir, `${tag}-app.png`), (await off.webContents.capturePage()).toPNG())
-  off.destroy()
-}
-
 async function screenshots(tag) {
   for (const [id, wc] of screens()) {
     try {
-      const shot = await wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png' })
+      const shot = await Promise.race([
+        wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png' }),
+        sleep(8000).then(() => { throw new Error('timed out') })
+      ])
       fs.writeFileSync(path.join(outDir, `${tag}-${id}.png`), Buffer.from(shot.data, 'base64'))
     } catch (err) {
       console.log(`  (no screenshot of ${id}: ${err.message})`)
     }
   }
-  // The app UI only; device screens are native views and are not part of this image.
-  fs.writeFileSync(path.join(outDir, `${tag}-ui.png`), (await vt().window.capturePage()).toPNG())
-  await composite(tag)
+  // The whole window as the user sees it (screens are webviews, so they are part of it).
+  await shootWindow(tag)
+}
+
+async function shootWindow(tag) {
+  fs.writeFileSync(path.join(outDir, `${tag}-app.png`), (await vt().window.capturePage()).toPNG())
 }
 
 async function loadSite(tag, typed, prefix) {
@@ -229,8 +208,79 @@ async function run() {
   await go('wikipedia.org')
   await settle('https://www.wikipedia.org')
   await sleep(1500)
+
+  // ---- Canvas: screens scroll with the canvas, clipped under the toolbar; wheel works on empty space.
+  const spot = await ui(`(() => {
+    const sc = document.getElementById('canvas-scroll'); const r = sc.getBoundingClientRect();
+    for (let y = r.bottom - 20; y > r.top + 20; y -= 10) for (let x = r.right - 30; x > r.left + 20; x -= 10) {
+      const el = document.elementFromPoint(x, y);
+      if (el === sc || el && el.id === 'grid') return { x: Math.round(x), y: Math.round(y), top: sc.scrollTop };
+    }
+    return null })()`)
+  if (spot) {
+    vt().window.webContents.sendInputEvent({ type: 'mouseWheel', x: spot.x, y: spot.y, deltaX: 0, deltaY: -240 })
+    await sleep(700)
+    const top = await ui(`document.getElementById('canvas-scroll').scrollTop`)
+    check('scroll: mouse wheel on empty canvas scrolls it', top !== spot.top, `scrollTop ${spot.top} → ${top}`)
+  } else check('scroll: found empty canvas space to test', false)
+  await shootWindow('scrolled')
+  await ui(`document.getElementById('canvas-scroll').scrollTop = 0; 1`)
+
+  // ---- Size bar
+  await click('.card[data-id="iphone-16"] .size-bar')
+  await sleep(300)
+  const info = await ui(`document.querySelector('.card[data-id="iphone-16"] .size-info').innerText`)
+  check('size bar: iPhone 16 shows 6.1″ and 1179 × 2556 pixels', info.includes('6.1″') && info.includes('1179 × 2556'), info.replace(/\s+/g, ' ').slice(0, 120))
+
+  // ---- Fold line on the unfolded Fold
+  await click('.card[data-id="galaxy-z-fold-5"] [data-action="fold"]')
+  await sleep(1200)
+  const foldShown = await ui(`!document.querySelector('.card[data-id="galaxy-z-fold-5"] .fold-line').hidden`)
+  check('fold line: dashed fold line shown on the unfolded screen', foldShown)
+  await shootWindow('foldline')
+
+  // ---- Focus view
+  await click('.card[data-id="iphone-16"] [data-action="focus"]')
+  await sleep(1500)
+  const f = await ui(`(() => { const r = document.querySelector('.card[data-id="iphone-16"] webview').getBoundingClientRect();
+    return { backdrop: !document.getElementById('focus-backdrop').hidden, w: Math.round(r.width), h: Math.round(r.height) } })()`)
+  m = await measure()
+  check('focus: backdrop shown and iPhone 16 enlarged', f.backdrop && f.w > 393 * 0.6, `screen ${f.w}×${f.h}`)
+  check('focus: page still 393 wide', m['iphone-16']?.w === 393, `w=${m['iphone-16']?.w}`)
+  await shootWindow('focus')
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`)
+  await sleep(600)
+  check('focus: Esc closes it', await ui(`document.getElementById('focus-backdrop').hidden`))
+  await click('.card[data-id="galaxy-z-fold-5"] [data-action="fold"]')
+
+  // ---- Light canvas: names stay readable on chips
+  await click('[data-action="bg"][data-value="light"]')
+  await sleep(500)
+  await shootWindow('light')
+  await click('[data-action="bg"][data-value="auto"]')
+
+  // ---- Device vs device
+  await click('#compare-on')
+  await sleep(300)
+  await ui(`(() => { const set = (sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })) };
+    set('[data-action="compare-a"]', 'iphone-16'); set('[data-action="compare-b"]', 'ipad-pro-13'); return 1 })()`)
+  await click('[data-action="compare-scale"][data-value="real"]')
+  await settle('https://www.wikipedia.org')
+  await sleep(1500)
+  const cmp = await ui(`[...document.querySelectorAll('.card')].map((c) => ({ id: c.dataset.id, w: c.querySelector('webview').getBoundingClientRect().width }))`)
+  m = await measure()
+  const ratio = cmp.length === 2 ? cmp[1].w / cmp[0].w : 0
+  // Real screen widths: iPhone 16 ≈ 2.55 in, iPad Pro 13" ≈ 7.8 in → about 3.05×.
+  check('compare: two screens, iPad drawn ~3× wider in real-size mode', cmp.length === 2 && ratio > 2.85 && ratio < 3.25, `${cmp.map((c) => c.id + ' ' + Math.round(c.w)).join(', ')} ratio ${ratio.toFixed(2)}`)
+  check('compare: pages keep their own widths', m['iphone-16']?.w === 393 && m['ipad-pro-13']?.w === 1032, `iphone=${m['iphone-16']?.w} ipad=${m['ipad-pro-13']?.w}`)
+  await shootWindow('compare')
+  await click('#compare-off')
+  await settle('https://www.wikipedia.org')
+  check('compare: exiting brings back every enabled screen', screens().size === 9, `${screens().size} screens`)
+  await sleep(1500)
   await screenshots('final')
 }
+
 
 app.whenReady().then(async () => {
   let failed = 1

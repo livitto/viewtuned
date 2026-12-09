@@ -2,37 +2,22 @@ import type { DeviceOptions } from './screen'
 
 /** IPC channel names shared by main, preload and renderer. */
 export const IPC = {
-  syncViews: 'views:sync',
-  layout: 'views:layout',
-  setOverlayHidden: 'views:overlay-hidden',
+  syncScreens: 'screens:sync',
+  registerScreen: 'screens:register',
   navigate: 'nav:go',
   back: 'nav:back',
   forward: 'nav:forward',
   reload: 'nav:reload',
-  setSharedLogin: 'session:shared',
   clearLogins: 'session:clear',
-  sampleBackground: 'views:sample-background',
-  viewState: 'view:state'
+  sampleBackground: 'screens:sample-background',
+  viewState: 'screen:state'
 } as const
 
-/** One device the renderer wants on the canvas. Main looks the device up by id. */
-export interface ViewRequest {
+/** One device on the canvas: what it should emulate and how big it is drawn. */
+export interface ScreenRequest {
   deviceId: string
   options: DeviceOptions
-}
-
-export interface Rect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-export interface LayoutUpdate {
-  /** The scrollable canvas area, in window coordinates. Views are clipped to it. */
-  canvas: Rect
-  /** Each device screen, relative to the canvas area's top-left corner. */
-  views: { deviceId: string; rect: Rect; radius: number }[]
+  /** Drawing scale: 1 = one CSS pixel of the page per CSS pixel of the app. */
   zoom: number
 }
 
@@ -48,14 +33,15 @@ export interface ViewState {
 
 /** The API the preload script exposes to the toolbar UI as window.viewtuned. */
 export interface ViewTunedApi {
-  syncViews(requests: ViewRequest[], zoom: number): Promise<void>
-  layout(update: LayoutUpdate): void
-  setOverlayHidden(hidden: boolean): void
+  /** The screens that should exist, with their options. Emulation updates run in the background. */
+  syncScreens(requests: ScreenRequest[]): Promise<void>
+  /** Hands main the <webview> that shows a device, once its blank page is ready. */
+  registerScreen(deviceId: string, webContentsId: number): Promise<void>
   navigate(url: string): Promise<void>
   back(): void
   forward(): void
   reload(): void
-  setSharedLogin(shared: boolean): Promise<void>
+  /** Deletes cookies and site data of every device session, then reloads the screens. */
   clearLogins(): Promise<void>
   /** Luminance (0–1) of the page background in the first loaded screen, or null. */
   sampleBackground(): Promise<number | null>
