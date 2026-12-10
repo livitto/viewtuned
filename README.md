@@ -52,6 +52,7 @@ Before handing it out widely, sign it with a Developer ID certificate and notari
 
 - **Address bar**: `wikipedia.org` becomes `https://wikipedia.org/`, and `localhost:3000` becomes `http://localhost:3000/`. Only http and https addresses are opened. ⌘L / Ctrl+L focuses the bar.
 - **Back, Forward, Reload all** act on every screen.
+- **Page wider than the screen**: a yellow warning on the card (and in the focus view) says how wide the page is and names the element that sticks out, e.g. `div.topbar__end > span`. When a page overflows sideways, the browser lays it out wider and taller than the screen, so `position: fixed` headers and bottom tab bars get cut off as you scroll. Real phones do the same, so fix the site; hover the warning for tips.
 - **Unified scroll** (toolbar toggle, off by default): scroll any screen and the others scroll to the same relative spot (the same % of their page). Turn it off to scroll and test each screen on its own.
 - **Auto refresh all** (toolbar toggle, off by default): when one screen goes to a new page because of you (a link, a form, signing in, or a page change in a single-page app), every other screen loads that page, and the address bar follows. Screens load the address that was clicked, not where it redirected, so a phone sent to a mobile-only site doesn't drag the desktop there. Redirects and script navigation in the first 2.5 s after the app loads a page are not followed, which prevents loops.
 - **Sidebar**: switch devices on and off, one at a time or a whole group with **All**. Only devices that are on have a live page, and switching one off unloads it. A yellow dot means the sizes still need checking against a real device.
@@ -107,6 +108,7 @@ To add a device, add an entry; the UI picks it up. The screen the page sees is w
 - It checks each page's `innerWidth`, `devicePixelRatio`, user agent, touch input, and that phones have no sideways scroll.
 - It checks rotation, folding and fold panes, and 4K at 150% scaling.
 - It checks wheel scrolling on empty canvas, the size bar, the fold line, the focus view, and device vs device in real-size mode.
+- It checks that a page wider than the screen is flagged with the element at fault (not the fixed bar it pushes out), and that the warning clears.
 - It checks Unified scroll (off: independent, on: every screen at the same %), and Auto refresh all (a link click and a sign-in in one screen reach every screen, the address bar follows, and nothing loops).
 - It checks that hidden devices are unloaded.
 - It checks that a login on one screen reaches the others after Reload all, using a small local test site, and that separate logins stay separate.

@@ -29,6 +29,8 @@ export interface ViewState {
   url: string
   title: string
   error: string | null
+  /** The page is wider than the screen (horizontal overflow), so fixed bars can be cut off. */
+  overflow: { pageWidth: number; screenWidth: number; culprit: string } | null
   canGoBack: boolean
   canGoForward: boolean
 }

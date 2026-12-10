@@ -185,6 +185,7 @@ async function run() {
       const paras = Array.from({ length: 120 }, (_, i) => `<p>Paragraph ${i + 1}</p>`).join('')
       return res.end(`${head}<h1>Long page</h1><a id="next" href="/page2">Next page</a>${paras}</body>`)
     }
+    if (req.url === '/wide') return res.end(`${head}<header style="position:sticky;top:0;background:#eee"><div class="topbar__end" style="display:flex;gap:8px"><span style="flex:none;width:300px">Admin · credits</span><span style="flex:none;width:200px">avatar</span></div></header>${'<p>row</p>'.repeat(80)}<nav style="position:fixed;bottom:0;left:0;right:0;height:50px;background:#333;color:#fff">Tabs</nav></body>`)
     if (req.url === '/page2') return res.end(`${head}<h1>Page two</h1><p>${who}</p><form id="f" method="post" action="/login"><button>Sign in</button></form></body>`)
     res.end(`${head}${who}</body>`)
   })
@@ -214,6 +215,30 @@ async function run() {
     await click('#shared-switch')
     await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`)
     await sleep(1500)
+
+    // ---- A page wider than the screen is flagged, with the element that sticks out
+    await go(local + 'wide')
+    await settle(local + 'wide')
+    await sleep(3000)
+    const warn = await ui(`(() => { const el = document.querySelector('.card[data-id="iphone-16"] .overflow-warn'); return el && !el.hidden ? el.textContent : '' })()`)
+    check('too-wide page: iPhone 16 card warns and names the element', /Page is \d+ px wide on a 393 px screen/.test(warn) && warn.includes('div.topbar__end'), warn)
+    const deskWarn = await ui(`(() => { const el = document.querySelector('.card[data-id="desktop-1440"] .overflow-warn'); return el && !el.hidden })()`)
+    check('too-wide page: desktop (fits) shows no warning', deskWarn === false)
+    const seWarn = await ui(`document.querySelector('.card[data-id="iphone-se"] .overflow-warn').textContent`)
+    check('too-wide page: the fixed tab bar is not blamed', seWarn.includes('div.topbar__end'), seWarn)
+    await click('[data-action="focus"][data-id="iphone-16"]')
+    await sleep(1500)
+    const fwarn = await ui(`(() => { const el = document.getElementById('focus-warn'); return el && !el.hidden ? el.textContent : '' })()`)
+    check('too-wide page: focus view shows the warning too', fwarn.includes('div.topbar__end'), fwarn)
+    await shootWindow('overflow-focus')
+    await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`)
+    await sleep(800)
+    await shootWindow('overflow')
+    await go(local + 'long')
+    await settle(local + 'long')
+    await sleep(2500)
+    const cleared = await ui(`[...document.querySelectorAll('.overflow-warn')].every((el) => el.hidden)`)
+    check('too-wide page: warning clears on a page that fits', cleared)
 
     // ---- Unified scroll
     await go(local + 'long')

@@ -227,6 +227,7 @@ app.innerHTML = `
       <span class="focus-title" id="focus-title"></span>
       <button class="btn focus-close" data-action="unfocus">${icon('close', 14)}Close <kbd>Esc</kbd></button>
     </div>
+    <div class="overflow-warn focus-warn" id="focus-warn" hidden></div>
   </div>
   <div class="popover" id="shared-popover" role="dialog" aria-label="Shared login" hidden>
     <h3>${icon('users', 16)}<span class="grow">Shared login</span>
@@ -402,6 +403,7 @@ function createCard(d: Device): HTMLElement {
     <div class="card-head"></div>
     <div class="status"></div>
     <div class="error" hidden></div>
+    <div class="overflow-warn" hidden></div>
     <div class="slot">
       <div class="bezel">
         <div class="screen">
@@ -463,6 +465,7 @@ function updateCard(card: HTMLElement, d: Device): void {
   const err = card.querySelector<HTMLElement>('.error')!
   err.hidden = !vs?.error
   err.textContent = vs?.error ?? ''
+  renderOverflow(card, vs)
 
   // The slot keeps the card's place in the grid while the bezel is lifted into the focus view.
   const slot = card.querySelector<HTMLElement>('.slot')!
@@ -554,6 +557,17 @@ function renderFocus(): void {
   if (d) {
     const s = resolveScreen(d, optionsFor(d))
     $('focus-title').textContent = `${d.name} · ${s.width}×${s.height} · ${Math.round(focusZoom(d) * 100)}%`
+  }
+  renderFocusWarn()
+}
+
+function renderFocusWarn(): void {
+  const src = focusId ? cards.get(focusId)?.querySelector<HTMLElement>('.overflow-warn') : null
+  const el = $('focus-warn')
+  el.hidden = !src || src.hidden
+  if (src && !src.hidden) {
+    el.innerHTML = src.innerHTML
+    el.title = src.title
   }
 }
 
@@ -886,6 +900,18 @@ async function refreshAutoBackground(): Promise<void> {
   applyBackground()
 }
 
+/** Warns that the page is wider than the screen, which pushes fixed bars out of view. */
+function renderOverflow(card: HTMLElement, vs: ViewState | undefined): void {
+  const el = card.querySelector<HTMLElement>('.overflow-warn')!
+  const o = vs?.overflow
+  el.hidden = !o
+  if (!o) return
+  el.innerHTML = `${icon('alert', 11)}<span>Page is ${o.pageWidth} px wide on a ${o.screenWidth} px screen${o.culprit ? ` · too wide: <code>${esc(o.culprit)}</code>` : ''}</span>`
+  el.title = `The page is wider than the screen, so the browser lays it out ${o.pageWidth - o.screenWidth} px wider than you can see. ` +
+    `Fixed headers and bottom bars attach to that wider (and taller) area, so they get cut off at the top or bottom as you scroll. ` +
+    `A real phone does the same. Fix it in the site: ${o.culprit || 'the element that sticks out'} should fit within ${o.screenWidth} px (for example min-width: 0, flex-wrap, or overflow: hidden).`
+}
+
 api.onViewState((vs) => {
   if (!cards.has(vs.deviceId)) return
   viewStates.set(vs.deviceId, vs)
@@ -894,6 +920,8 @@ api.onViewState((vs) => {
   const err = card.querySelector<HTMLElement>('.error')!
   err.hidden = !vs.error
   err.textContent = vs.error ?? ''
+  renderOverflow(card, vs)
+  if (vs.deviceId === focusId) renderFocusWarn()
   renderToolbar()
   if (!vs.loading && state.background === 'auto') {
     clearTimeout(sampleTimer)

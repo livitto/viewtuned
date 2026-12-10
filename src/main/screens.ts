@@ -52,6 +52,42 @@ const SCROLL_REPORTER = `(() => {
       __vtScroll(JSON.stringify({ x: maxX > 0 ? scrollX / maxX : 0, y: maxY > 0 ? scrollY / maxY : 0 }));
     });
   }, { passive: true });
+
+  // Pages wider than the screen: the browser then sizes the layout viewport to the page, so
+  // position: fixed headers and tab bars sit outside what the screen shows. Report it, and the
+  // outermost element that sticks out, so the site can be fixed.
+  let last = '';
+  const describe = (el) => {
+    let s = el.tagName.toLowerCase();
+    if (el.id) s += '#' + el.id;
+    const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2) : [];
+    if (cls.length) s += '.' + cls.join('.');
+    return s;
+  };
+  const checkWidth = () => {
+    if (typeof __vtLayout !== 'function' || !document.body || !window.visualViewport) return;
+    const screenW = Math.round(visualViewport.width * visualViewport.scale);
+    const pageW = document.documentElement.scrollWidth;
+    let report = { pageWidth: pageW, screenWidth: screenW, culprit: '' };
+    if (pageW > screenW + 1) {
+      const all = document.body.getElementsByTagName('*');
+      let best = null, bestRight = 0;
+      for (let i = 0; i < all.length && i < 5000; i++) {
+        const el = all[i], r = el.getBoundingClientRect();
+        if (r.width === 0 || r.right + scrollX <= screenW + 1) continue;
+        const p = el.parentElement, pr = p && p !== document.body ? p.getBoundingClientRect() : null;
+        if (pr && pr.right + scrollX > screenW + 1) continue;
+        // Fixed elements are stretched by the wider page; they are the victims, not the cause.
+        if (getComputedStyle(el).position === 'fixed') continue;
+        if (r.right > bestRight) { best = el; bestRight = r.right; }
+      }
+      if (best) report.culprit = (best.parentElement && best.parentElement !== document.body ? describe(best.parentElement) + ' > ' : '') + describe(best);
+    } else report = null;
+    const key = JSON.stringify(report);
+    if (key !== last) { last = key; __vtLayout(key); }
+  };
+  addEventListener('load', () => setTimeout(checkWidth, 300));
+  setInterval(() => { if (document.visibilityState === 'visible') checkWidth(); }, 2000);
 })()`
 
 export interface SyncOptions {
@@ -130,7 +166,7 @@ export class ScreenManager {
       steeredAt: 0,
       pendingLead: null,
       mirroringUntil: 0,
-      state: { deviceId, loading: false, url: '', title: '', error: null, canGoBack: false, canGoForward: false }
+      state: { deviceId, loading: false, url: '', title: '', error: null, overflow: null, canGoBack: false, canGoForward: false }
     }
     this.entries.set(deviceId, entry)
     this.wireEvents(entry)
@@ -304,6 +340,7 @@ export class ScreenManager {
       await this.send(wc, 'Page.enable')
       await this.send(wc, 'Runtime.enable')
       await this.send(wc, 'Runtime.addBinding', { name: '__vtScroll', executionContextName: SCROLL_WORLD })
+      await this.send(wc, 'Runtime.addBinding', { name: '__vtLayout', executionContextName: SCROLL_WORLD })
       await this.send(wc, 'Page.addScriptToEvaluateOnNewDocument', { source: SCROLL_REPORTER, worldName: SCROLL_WORLD, runImmediately: true })
     } catch (err) {
       console.warn(`[viewtuned] unified scroll unavailable for ${entry.device.id}:`, err)
@@ -352,6 +389,7 @@ export class ScreenManager {
       this.emit(entry.state)
     }
     wc.on('did-start-loading', () => push({ loading: true, error: null }))
+    wc.on('did-navigate', () => push({ overflow: null }))
     wc.on('did-stop-loading', () => push({ loading: false }))
     wc.on('did-navigate', () => {
       push({})
@@ -383,6 +421,9 @@ export class ScreenManager {
       if (method === 'Runtime.bindingCalled' && params?.name === '__vtScroll' && typeof params.payload === 'string') {
         this.onScrolled(entry, params.payload)
       }
+      if (method === 'Runtime.bindingCalled' && params?.name === '__vtLayout' && typeof params.payload === 'string') {
+        push({ overflow: parseOverflow(params.payload) })
+      }
     })
     wc.on('page-title-updated', (_e, title) => push({ title }))
     wc.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
@@ -407,4 +448,17 @@ export class ScreenManager {
 
 function clamp01(n: unknown): number {
   return typeof n === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0
+}
+
+function parseOverflow(payload: string): ViewState['overflow'] {
+  try {
+    const o = JSON.parse(payload)
+    if (!o || typeof o !== 'object') return null
+    const pageWidth = Math.round(Number(o.pageWidth))
+    const screenWidth = Math.round(Number(o.screenWidth))
+    if (!Number.isFinite(pageWidth) || !Number.isFinite(screenWidth) || pageWidth <= screenWidth) return null
+    return { pageWidth, screenWidth, culprit: typeof o.culprit === 'string' ? o.culprit.slice(0, 80) : '' }
+  } catch {
+    return null
+  }
 }

@@ -195,6 +195,15 @@ button { cursor: pointer; }
 @keyframes load { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .error { color: var(--danger); background: var(--chip-bg); border-radius: 6px; padding: 2px 8px; font-size: 10px; max-width: 100%; text-align: center; }
 .error[hidden] { display: none; }
+.overflow-warn {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px; border-radius: 6px; font-size: 10px; cursor: help;
+  color: var(--warn); background: var(--chip-bg); border: 1px solid var(--warn);
+}
+.overflow-warn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overflow-warn svg { flex: none; }
+.overflow-warn code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.overflow-warn[hidden] { display: none; }
+.focus-warn { position: absolute; left: 50%; top: 88px; transform: translateX(-50%); font-size: 12px; padding: 4px 10px; background: rgba(0, 0, 0, 0.6); max-width: 80vw; }
 
 .slot { position: relative; }
 .bezel {
