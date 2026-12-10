@@ -42,11 +42,20 @@ The app is **ad-hoc signed, not signed with an Apple Developer ID and not notari
 - On the Mac that built it, it opens normally.
 - On another Mac, the first launch is blocked as "unverified developer". Open it with right-click → **Open**, or allow it in **System Settings → Privacy & Security → Open Anyway**.
 
-Before handing it out widely, sign it with a Developer ID certificate and notarize it:
+### Releasing without the "unverified developer" warning
 
-1. Set `build.mac.identity` to your certificate name (or remove it so electron-builder finds the certificate in the keychain).
-2. Set `hardenedRuntime` to `true`.
-3. Add `"notarize": true` and provide the Apple ID credentials as environment variables; electron-builder documents which ones.
+macOS shows that warning for any app downloaded from the internet that isn't signed with an Apple Developer ID and notarized by Apple. Signing and notarizing removes it. The release config is ready:
+
+```bash
+npm run dist:mac:release
+```
+
+It uses `electron-builder.release.cjs` (hardened runtime, `build/entitlements.mac.plist`, notarization, universal DMG and ZIP) and stops with an error instead of shipping an unsigned app. It needs, on the build machine only (never committed):
+
+1. An Apple Developer Program membership and a **Developer ID Application** certificate in the login keychain (or `CSC_LINK` and `CSC_KEY_PASSWORD`).
+2. An App Store Connect API key for notarization: `APPLE_API_KEY` (path to the `.p8` file), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`.
+
+Until then, ship the ad-hoc DMG and tell people to right-click → **Open** the first time. Releasing through Homebrew (`brew install --cask`) doesn't avoid this: Homebrew now requires signed apps too.
 
 ## Using it
 

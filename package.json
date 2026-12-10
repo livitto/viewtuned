@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "verify": "electron-vite build && electron scripts/verify.cjs",
     "dist:mac": "electron-vite build && electron-builder --mac dmg --arm64",
-    "dist:mac:universal": "electron-vite build && electron-builder --mac dmg --universal"
+    "dist:mac:universal": "electron-vite build && electron-builder --mac dmg --universal",
+    "dist:mac:release": "electron-vite build && electron-builder --config electron-builder.release.cjs --mac"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

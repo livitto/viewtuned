@@ -89,8 +89,29 @@ let filter = ''
 let urlError = ''
 let autoLuminance: number | null = null
 
-function save(): void {
+function saveNow(): void {
+  clearTimeout(saveTimer)
+  saveTimer = 0
   localStorage.setItem(STORE_KEY, JSON.stringify(state))
+}
+
+/** Saves settings a moment after the last change, so dragging the zoom slider doesn't write on every step. */
+let saveTimer = 0
+function save(): void {
+  clearTimeout(saveTimer)
+  saveTimer = window.setTimeout(saveNow, 300)
+}
+window.addEventListener('beforeunload', saveNow)
+
+/**
+ * Sets an element's markup only when it changed. Re-rendering is then cheap when little changed
+ * (zooming changes sizes, not markup), and open menus and focused buttons aren't replaced under the user.
+ */
+const shownHtml = new WeakMap<Element, string>()
+function setHtml(el: Element, html: string): void {
+  if (shownHtml.get(el) === html) return
+  shownHtml.set(el, html)
+  el.innerHTML = html
 }
 
 function optionsFor(d: Device): DeviceOptions {
@@ -308,7 +329,7 @@ function renderSidebar(): void {
   const on = new Set(state.enabled)
   const q = filter.toLowerCase()
   const groupIcon = { phone: 'phone', tablet: 'tablet', foldable: 'fold', laptop: 'laptop', desktop: 'monitor' } as const
-  $('groups').innerHTML = GROUPS.map((g) => {
+  setHtml($('groups'), GROUPS.map((g) => {
     const all = DEVICES.filter((d) => d.kind === g.kind)
     const shown = all.filter((d) => !q || `${d.name} ${d.brand} ${d.width} ${d.height}`.toLowerCase().includes(q))
     if (!shown.length) return ''
@@ -328,7 +349,7 @@ function renderSidebar(): void {
     return `<div class="group-head">${icon(groupIcon[g.kind], 14)}<span class="name">${g.label}</span>
         <span class="count">${onCount}/${all.length}</span>
         <button class="link" data-action="group-all" data-kind="${g.kind}">${onCount === all.length ? 'None' : 'All'}</button></div>${rows}`
-  }).join('')
+  }).join(''))
   const n = shownDevices().length
   $('live-count').textContent = `${n} live screen${n === 1 ? '' : 's'}`
 }
@@ -350,7 +371,7 @@ function renderCanvasHead(): void {
   const head = $('canvas-head')
   if (state.compare.on) {
     const c = state.compare
-    head.innerHTML = `
+    setHtml(head, `
       <span class="compare-label">${icon('compare', 14)}Device vs device</span>
       <select class="device-select" data-action="compare-a" aria-label="First device">${deviceOptionsHtml(c.a)}</select>
       <span class="vs">vs</span>
@@ -360,16 +381,17 @@ function renderCanvasHead(): void {
         <button data-action="compare-scale" data-value="css" class="${c.scale === 'css' ? 'on' : ''}" title="Same scale for CSS pixels: what each page has to lay out">Same pixels</button>
       </div>
       <span class="grow"></span>
-      <button class="btn" data-action="compare-off" id="compare-off">${icon('close', 13)}Exit compare</button>`
+      <button class="btn" data-action="compare-off" id="compare-off">${icon('close', 13)}Exit compare</button>`)
   } else {
     const orientations = new Set(list.filter(canRotate).map((d) => optionsFor(d).orientation))
     const label = orientations.size === 1 ? ([...orientations][0] === 'portrait' ? 'Portrait' : 'Landscape') : orientations.size ? 'Mixed' : 'Portrait'
-    head.innerHTML = `
-      <span class="grow" id="canvas-summary">${list.length} screen${list.length === 1 ? '' : 's'} · ${label} · ${Math.round(state.zoom * 100)}%</span>
+    setHtml(head, `
+      <span class="grow" id="canvas-summary"></span>
       <button class="btn" data-action="compare-on" id="compare-on" title="Compare two devices side by side">${icon('compare', 13)}Device vs device</button>
       <span>Sizes in CSS px</span>
       <span>Background</span>
-      <div class="swatches" id="swatches"></div>`
+      <div class="swatches" id="swatches"></div>`)
+    $('canvas-summary').textContent = `${list.length} screen${list.length === 1 ? '' : 's'} · ${label} · ${Math.round(state.zoom * 100)}%`
     $('orient-portrait').classList.toggle('on', label === 'Portrait')
     $('orient-landscape').classList.toggle('on', label === 'Landscape')
   }
@@ -460,23 +482,23 @@ function renderDuoChrome(card: HTMLElement, d: Device, s: ResolvedScreen, browse
   if (c.side) {
     scaled(strip, c.side, s.frameHeight)
     strip.style.left = `${Math.round(s.width * z)}px`
-    strip.innerHTML = `
+    setHtml(strip, `
       <div class="island" title="Dynamic Island (vertical) with the front camera"><i class="cam"></i></div>
       <div class="time">9:41</div><div class="battery"></div>
-      <div class="browser-controls" title="${esc(name)} controls"><b>${esc(name)}</b>${STRIP_GLYPHS[browser ?? 'safari'].map((g) => `<span>${esc(g)}</span>`).join('')}</div>`
+      <div class="browser-controls" title="${esc(name)} controls"><b>${esc(name)}</b>${STRIP_GLYPHS[browser ?? 'safari'].map((g) => `<span>${esc(g)}</span>`).join('')}</div>`)
   }
   const top = card.querySelector<HTMLElement>('.duo-top')!
   top.hidden = !c.top
   if (c.top) {
     scaled(top, s.frameWidth, c.top)
-    top.innerHTML = `<span class="time">9:41</span><i class="cam" title="Inner front camera"></i>`
+    setHtml(top, `<span class="time">9:41</span><i class="cam" title="Inner front camera"></i>`)
   }
   const bottom = card.querySelector<HTMLElement>('.duo-bottom')!
   bottom.hidden = !c.bottom
   if (c.bottom) {
     scaled(bottom, s.frameWidth, c.bottom)
     bottom.style.top = `${Math.round((s.frameHeight - c.bottom) * z)}px`
-    bottom.innerHTML = `<div class="address">${esc(host)}</div><div class="row"><b>${esc(name)}</b><span>‹</span><span>›</span><span>+</span><span>⧉</span><span>⋯</span></div>`
+    setHtml(bottom, `<div class="address">${esc(host)}</div><div class="row"><b>${esc(name)}</b><span>‹</span><span>›</span><span>+</span><span>⧉</span><span>⋯</span></div>`)
   }
   const kb = card.querySelector<HTMLElement>('.duo-keyboard')!
   kb.hidden = !c.keyboard
@@ -484,13 +506,13 @@ function renderDuoChrome(card: HTMLElement, d: Device, s: ResolvedScreen, browse
     scaled(kb, s.frameWidth, c.keyboard)
     kb.style.top = `${Math.round((s.frameHeight - c.keyboard) * z)}px`
     const rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
-    kb.innerHTML = `${rows.map((r) => `<div class="keys">${[...r].map((k) => `<span>${k}</span>`).join('')}</div>`).join('')}<div class="keys"><span class="space">space</span></div><div class="kb-note">Keyboard and controls</div>`
+    setHtml(kb, `${rows.map((r) => `<div class="keys">${[...r].map((k) => `<span>${k}</span>`).join('')}</div>`).join('')}<div class="keys"><span class="space">space</span></div><div class="kb-note">Keyboard and controls</div>`)
   }
   const aod = card.querySelector<HTMLElement>('.duo-aod')!
   aod.hidden = !s.noPage
   if (s.noPage) {
     scaled(aod, s.frameWidth, s.frameHeight)
-    aod.innerHTML = `<div class="clock">9:41</div><div class="date">${new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</div><div class="live"></div><div class="aod-note">Always-On display · no apps in this pose</div>`
+    setHtml(aod, `<div class="clock">9:41</div><div class="date">${new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</div><div class="live"></div><div class="aod-note">Always-On display · no apps in this pose</div>`)
   }
 }
 
@@ -537,7 +559,7 @@ function updateCard(card: HTMLElement, d: Device): void {
     controls.push(`<button class="icon-btn sm ${s.landscape ? 'active' : ''}" data-action="rotate" data-id="${d.id}" title="Rotate">${icon('rotate', 13)}</button>`)
   }
   const head = card.querySelector<HTMLElement>('.card-head')!
-  head.innerHTML = `<div class="label"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div><div class="meta" title="${esc(meta)}">${esc(meta)}</div></div>${controls.join('')}`
+  setHtml(head, `<div class="label"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div><div class="meta" title="${esc(meta)}">${esc(meta)}</div></div>${controls.join('')}`)
   head.style.width = `${Math.max(d.parentId ? 250 : 190, cw + pad * 2)}px`
 
   // Second row: pose, browser and marker controls.
@@ -560,7 +582,7 @@ function updateCard(card: HTMLElement, d: Device): void {
     subControls.push(`<button class="chip ${o.markers !== false ? 'on' : ''}" data-action="markers" data-id="${d.id}" title="Fold markers: orange break-point dots where the screen folds, a dashed line while flat, an orange band while bent">Fold markers</button>`)
   }
   sub.hidden = !subControls.length
-  sub.innerHTML = subControls.join('')
+  setHtml(sub, subControls.join(''))
 
   const vs = viewStates.get(d.id)
   card.querySelector('.status')!.classList.toggle('loading', !!vs?.loading)
@@ -610,13 +632,13 @@ function updateCard(card: HTMLElement, d: Device): void {
   const open = infoOpen.has(d.id)
   const bar = card.querySelector<HTMLElement>('.size-bar')!
   bar.setAttribute('aria-expanded', String(open))
-  bar.innerHTML = `${icon('ruler', 12)}<span>${fmt1(p.inches)}″ · ${p.pixelWidth}×${p.pixelHeight} px</span>${icon('chevron', 12)}`
+  setHtml(bar, `${icon('ruler', 12)}<span>${fmt1(p.inches)}″ · ${p.pixelWidth}×${p.pixelHeight} px</span>${icon('chevron', 12)}`)
   bar.title = 'Screen size: physical and pixels'
   const info = card.querySelector<HTMLElement>('.size-info')!
   info.hidden = !open
   if (open) {
     const mm = (n: number): number => Math.round(n * 25.4)
-    info.innerHTML = `
+    setHtml(info, `
       <div><span>Screen</span><b>${fmt1(p.inches)}″ diagonal</b></div>
       <div><span>Physical</span><b>${fmt1(p.widthIn)} × ${fmt1(p.heightIn)} in · ${mm(p.widthIn)} × ${mm(p.heightIn)} mm</b></div>
       <div><span>Pixels</span><b>${p.pixelWidth} × ${p.pixelHeight} · ${Math.round(p.ppi)} ppi</b></div>
@@ -624,7 +646,7 @@ function updateCard(card: HTMLElement, d: Device): void {
       ${s.frameWidth !== s.width || s.frameHeight !== s.height ? `<div><span>Page viewport</span><b>${s.noPage ? 'none (Always-On display)' : `${s.width} × ${s.height}`}</b></div>` : ''}
       ${d.scaling ? `<div><span>OS scaling</span><b>${Math.round(o.scale * 100)}%</b></div>` : ''}
       ${d.verified === false ? '<p>Sizes not yet checked on a real device.</p>' : ''}
-      ${d.brand === 'Generic' ? '<p>Typical screen size for this resolution.</p>' : ''}`
+      ${d.brand === 'Generic' ? '<p>Typical screen size for this resolution.</p>' : ''}`)
   }
 }
 
@@ -714,9 +736,9 @@ const BACKGROUNDS: { value: Background; label: string; css: string }[] = [
 function renderSwatches(): void {
   const el = document.getElementById('swatches')
   if (el) {
-    el.innerHTML = BACKGROUNDS.map(
+    setHtml(el, BACKGROUNDS.map(
       (b) => `<button class="swatch ${state.background === b.value ? 'on' : ''}" data-action="bg" data-value="${b.value}" title="${b.label}" aria-label="Background: ${b.label}"><span style="background:${b.css}"></span></button>`
-    ).join('')
+    ).join(''))
   }
   applyBackground()
 }
@@ -767,9 +789,19 @@ function commit(opts: { sync?: boolean } = {}): void {
 // ---------------------------------------------------------------------------
 // Actions
 
+/** Zoom changes come in fast while the slider is dragged: render once per frame with the latest value. */
+let zoomFrame = 0
 function setZoom(z: number): void {
   state.zoom = Math.round(clamp(z, ZOOM_MIN, ZOOM_MAX) * 100) / 100
-  commit()
+  if (zoomFrame) return
+  zoomFrame = requestAnimationFrame(() => {
+    zoomFrame = 0
+    // Zoom changes only the canvas and the toolbar, never the device list.
+    save()
+    renderCanvas()
+    renderToolbar()
+    syncScreens()
+  })
 }
 
 function fitZoom(): void {
@@ -1052,7 +1084,7 @@ function renderOverflow(card: HTMLElement, vs: ViewState | undefined): void {
   const o = vs?.overflow
   el.hidden = !o
   if (!o) return
-  el.innerHTML = `${icon('alert', 11)}<span>Page is ${o.pageWidth} px wide on a ${o.screenWidth} px screen${o.culprit ? ` · too wide: <code>${esc(o.culprit)}</code>` : ''}</span>`
+  setHtml(el, `${icon('alert', 11)}<span>Page is ${o.pageWidth} px wide on a ${o.screenWidth} px screen${o.culprit ? ` · too wide: <code>${esc(o.culprit)}</code>` : ''}</span>`)
   el.title = `The page is wider than the screen, so the browser lays it out ${o.pageWidth - o.screenWidth} px wider than you can see. ` +
     `Fixed headers and bottom bars attach to that wider (and taller) area, so they get cut off at the top or bottom as you scroll. ` +
     `A real phone does the same. Fix it in the site: ${o.culprit || 'the element that sticks out'} should fit within ${o.screenWidth} px (for example min-width: 0, flex-wrap, or overflow: hidden).`
