@@ -29,7 +29,8 @@ const EXPECTED = {
   'iphone-18-pro-max': { w: 440, dpr: 3, ua: /iPhone OS/ },
   'galaxy-s25': { w: 360, dpr: 3, ua: /Android.*Mobile/ },
   'pixel-10': { w: 412, dpr: 2.625, ua: /Android.*Mobile/ },
-  'galaxy-z-fold-5': { w: 344, dpr: 3, ua: /Android.*Mobile/ },
+  'galaxy-z-fold-5--closed': { w: 344, dpr: 3, ua: /Android.*Mobile/ },
+  'galaxy-z-fold-5--open': { w: 882, dpr: 2.625, ua: /Android.*Mobile/ },
   'ipad-mini': { w: 744, dpr: 2, ua: /Macintosh.*Version\/[\d.]+ Safari/ },
   'ipad-pro-11': { w: 834, dpr: 2, ua: /Macintosh.*Version\/[\d.]+ Safari/ },
   'desktop-1440': { w: 1440, dpr: 1, ua: /Macintosh.*Chrome/ }
@@ -140,26 +141,47 @@ async function run() {
   await click('#orient-portrait')
   await sleep(1000)
 
-  // Foldable: unfold, then show two panes
-  await click('.card[data-id="galaxy-z-fold-5"] [data-action="fold"]')
-  await sleep(1500)
-  m = await measure()
-  check('unfold: Z Fold 5 shows its 882 px inner screen', m['galaxy-z-fold-5']?.w === 882, `w=${m['galaxy-z-fold-5']?.w}`)
-  await click('.card[data-id="galaxy-z-fold-5"] [data-action="segments"]')
-  await sleep(1500)
-  m = await measure()
-  check('fold: page sees 2 viewport segments', m['galaxy-z-fold-5']?.segments === 2, `segments=${m['galaxy-z-fold-5']?.segments}`)
+  // Foldables: one screen per pose. Galaxy Z Fold (book style), then flip phones.
+  const pg = (id) => screens().get(id).executeJavaScript(`({ w: innerWidth, h: innerHeight, sw: screen.width,
+    segs: window.viewport && window.viewport.segments ? window.viewport.segments.length : 1,
+    stacked: !!(window.viewport && window.viewport.segments && window.viewport.segments.length === 2 && window.viewport.segments[0].y !== window.viewport.segments[1].y) })`)
+  const cardUi = (id) => ui(`(() => { const c = document.querySelector('.card[data-id="${id}"]'); if (!c) return null; const f = c.querySelector('.fold-line'); const h = c.querySelector('.hinge-edge');
+    return { fold: !f.hidden, bent: f.classList.contains('bent'), dots: [...c.querySelectorAll('.crease')].filter((e) => !e.hidden).length,
+      hinge: h.hidden ? null : h.classList.contains('bottom') ? 'bottom' : 'left', poseMenu: !!c.querySelector('select[data-action="pose"]'), strip: !!c.querySelector('[data-action="strip"]') } })()`)
+  const foldIds = await ui(`[...document.querySelectorAll('.card[data-id^="galaxy-z-fold-5"]')].map((c) => c.dataset.id)`)
+  check('Z Fold 5: one screen per pose (cover, open, book, flex)', ['closed', 'open', 'book', 'flex'].every((p) => foldIds.includes('galaxy-z-fold-5--' + p)) && foldIds.length === 4, foldIds.join(', '))
+  let fp = await pg('galaxy-z-fold-5--open'), fu = await cardUi('galaxy-z-fold-5--open')
+  check('Z Fold 5 open: 882 inner screen, flat fold line, no segments', fp.w === 882 && fp.segs === 1 && fu.fold && !fu.bent && fu.dots === 2 && !fu.poseMenu && !fu.strip, `w=${fp.w} segs=${fp.segs}`)
+  fp = await pg('galaxy-z-fold-5--book'); fu = await cardUi('galaxy-z-fold-5--book')
+  check('Z Fold 5 book: fold zone, 2 side-by-side segments', fp.w === 882 && fp.segs === 2 && !fp.stacked && fu.bent, `segs=${fp.segs} stacked=${fp.stacked}`)
+  fp = await pg('galaxy-z-fold-5--flex'); fu = await cardUi('galaxy-z-fold-5--flex')
+  check('Z Fold 5 flex: turned sideways (1104×882), 2 stacked segments', fp.w === 1104 && fp.h === 882 && fp.segs === 2 && fp.stacked && fu.bent, `${fp.w}×${fp.h} segs=${fp.segs} stacked=${fp.stacked}`)
+  fu = await cardUi('galaxy-z-fold-5--closed')
+  check('Z Fold 5 cover screen: hinge marked on the left edge', fu.hinge === 'left')
   await go('wikipedia.org')
   await settle('https://www.wikipedia.org')
   m = await measure()
-  check('fold: app survives navigating with two panes on', !!m['galaxy-z-fold-5'] && !m['galaxy-z-fold-5'].error)
+  check('fold: app survives navigating with segments on', ['book', 'flex'].every((p) => m['galaxy-z-fold-5--' + p] && !m['galaxy-z-fold-5--' + p].error))
   await screenshots('fold')
-  await click('.card[data-id="galaxy-z-fold-5"] [data-action="segments"]')
-  await sleep(1000)
-  m = await measure()
-  check('fold: turning panes off goes back to 1 segment', m['galaxy-z-fold-5']?.segments === 1, `segments=${m['galaxy-z-fold-5']?.segments}`)
-  await click('.card[data-id="galaxy-z-fold-5"] [data-action="fold"]')
-  await sleep(1000)
+
+  for (const [id, cover, inner] of [['razr-2025', [406, 406], [412, 1006]], ['galaxy-z-flip-7', [361, 399], [412, 960]]]) {
+    await click(`.row[data-id="${id}"]`)
+    await sleep(2500)
+    const ids = await ui(`[...document.querySelectorAll('.card[data-id^="${id}--"]')].map((c) => c.dataset.id)`)
+    const c = await pg(id + '--closed'), o = await pg(id + '--open'), x = await pg(id + '--flex')
+    const cu = await cardUi(id + '--closed'), xu = await cardUi(id + '--flex')
+    check(`${id}: cover, open and flex screens`, ids.length === 3, ids.join(', '))
+    check(`${id}: cover ${cover.join('×')}, hinge along the bottom`, c.w === cover[0] && c.h === cover[1] && cu.hinge === 'bottom', `${c.w}×${c.h} hinge ${cu.hinge}`)
+    check(`${id}: open ${inner.join('×')} flat; flex reports 2 stacked segments`, o.w === inner[0] && o.h === inner[1] && o.segs === 1 && x.w === inner[0] && x.segs === 2 && x.stacked && xu.bent, `open ${o.w}×${o.h} segs ${o.segs}, flex segs ${x.segs}`)
+    if (id === 'razr-2025') {
+      await ui(`document.querySelector('.card[data-id="razr-2025--closed"]').scrollIntoView({ block: 'start' }); 1`)
+      await sleep(600)
+      await shootWindow('flip-poses')
+    }
+    await click(`.row[data-id="${id}"]`)
+    await sleep(800)
+  }
+  await ui(`document.getElementById('canvas-scroll').scrollTop = 0; 1`)
 
   // Monitor with OS scaling
   await click('.row[data-id="monitor-4k"]')
@@ -367,9 +389,7 @@ async function run() {
   check('size bar: iPhone 16 shows 6.1″ and 1179 × 2556 pixels', info.includes('6.1″') && info.includes('1179 × 2556'), info.replace(/\s+/g, ' ').slice(0, 120))
 
   // ---- Fold line on the unfolded Fold
-  await click('.card[data-id="galaxy-z-fold-5"] [data-action="fold"]')
-  await sleep(1200)
-  const foldShown = await ui(`!document.querySelector('.card[data-id="galaxy-z-fold-5"] .fold-line').hidden`)
+  const foldShown = await ui(`!document.querySelector('.card[data-id="galaxy-z-fold-5--open"] .fold-line').hidden`)
   check('fold line: dashed fold line shown on the unfolded screen', foldShown)
   await shootWindow('foldline')
 
@@ -385,7 +405,6 @@ async function run() {
   await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`)
   await sleep(600)
   check('focus: Esc closes it', await ui(`document.getElementById('focus-backdrop').hidden`))
-  await click('.card[data-id="galaxy-z-fold-5"] [data-action="fold"]')
 
   // ---- Light canvas: names stay readable on chips
   await click('[data-action="bg"][data-value="light"]')
@@ -410,7 +429,7 @@ async function run() {
   await shootWindow('compare')
   await click('#compare-off')
   await settle('https://www.wikipedia.org')
-  check('compare: exiting brings back every enabled screen', screens().size === 9, `${screens().size} screens`)
+  check('compare: exiting brings back every enabled screen (Z Fold as 4 poses)', screens().size === 12, `${screens().size} screens`)
   await sleep(1500)
   await screenshots('final')
 }

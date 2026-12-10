@@ -59,7 +59,10 @@ Before handing it out widely, sign it with a Developer ID certificate and notari
 - **Per screen**:
   - Rotate.
   - **Focus view** (eye icon): shows the screen large with the rest of the app blurred behind it. Close it with **Esc** or by clicking outside.
-  - Foldables: fold or unfold. An unfolded screen shows a dashed **Fold** line where it bends, and **2 panes** tells the page about the fold through CSS viewport segments.
+  - **Foldables open in every pose at once**, one screen per pose:
+    - **Galaxy Z Fold 5**: Cover screen, Open, Book and Flex (half open, turned sideways like a laptop).
+    - **Galaxy Z Flip 7** and **Motorola Razr (2025)** (flip phones): Cover screen, Open and Flex (half open). The fold runs across the screen; on the cover screen the hinge is along the bottom.
+    - Flat **Open** shows a dashed fold line; bent poses (Book, Flex) show an orange fold zone and tell the page about the fold as 2 viewport segments (side by side in Book, stacked in Flex), as Chrome does when a foldable is half open. Android screens get no drawn browser bars, like the other Android phones.
   - Monitors: pick the OS display scaling.
   - **iPhone Duo poses**: switching the iPhone Duo on opens six screens at once, one per pose: Closed, Tent (stand), Open wide, Book, Open tall and Laptop. Each pose gives the page the space it really gets: the side strip on the right (status, vertical Dynamic Island with the front camera, browser controls) narrows it, open tall adds a status bar and a bottom browser toolbar, laptop puts a keyboard on the lower half so the page is the top half (669×470), and tent shows the Always-On display, because apps don't run in that pose. The browser, **Side strip** and **Fold markers** settings apply to all six at once. **Side strip** turns the strip off to compare. **Fold markers** shows orange break-point dots where the screen folds, a dashed line while it is flat and an orange fold zone while it is bent (book, laptop); closed shows the hinge along the left edge.
   - **Browser** (iPhones): Safari, Edge, Chrome or Firefox. Changes the user agent (`EdgiOS`, `CriOS`, `FxiOS`) and reloads; on the iPhone Duo the strip shows that browser's controls. All iPhone browsers use WebKit, so only the user agent and controls differ.
@@ -108,10 +111,11 @@ To add a device, add an entry; the UI picks it up. The screen the page sees is w
 
 - It loads wikipedia.org and github.com through the address bar on the default devices.
 - It checks each page's `innerWidth`, `devicePixelRatio`, user agent, touch input, and that phones have no sideways scroll.
-- It checks rotation, folding and fold panes, and 4K at 150% scaling.
+- It checks rotation and 4K at 150% scaling.
 - It checks wheel scrolling on empty canvas, the size bar, the fold line, the focus view, and device vs device in real-size mode.
 - It checks that a page wider than the screen is flagged with the element at fault (not the fixed bar it pushes out), and that the warning clears.
 - It checks Unified scroll (off: independent, on: every screen at the same %), and Auto refresh all (a link click and a sign-in in one screen reach every screen, the address bar follows, and nothing loops).
+- It checks the Galaxy Z Fold 5 poses (cover 344, open 882 with no segments, book with 2 side-by-side segments, flex 1104×882 with 2 stacked segments), and the Razr and Galaxy Z Flip 7 cover, open and flex screens.
 - It switches the iPhone Duo on, checks that six pose screens open (and unload when it is switched off), and checks the page size (closed 382×678 with the strip, 466 without it; open wide 867×669; open tall 669×860; laptop 669×470), the Always-On display in tent, the fold zone and 2 viewport segments in book, that the strip, fold markers and Edge settings reach every pose.
 - It checks that hidden devices are unloaded.
 - It checks that a login on one screen reaches the others after Reload all, using a small local test site, and that separate logins stay separate.
@@ -123,6 +127,7 @@ Screenshots of every screen and of the whole window (`*-app.png`) go to `verify-
 - Every screen runs Chromium. iPhone and iPad screens get the right size, DPR, user agent and touch input, but not Safari's engine, so WebKit-only bugs will not show.
 - `screen.orientation.type` does not reliably follow rotation in Electron 45. Sizes and the `(orientation: …)` media query are correct.
 - The iPhone Duo reports its fold to pages (2 viewport segments) only in Book, so fold-aware CSS can be tried there. Real iPhone browsers are WebKit and may not report it at all, so a page must work without it. The Device Posture API (`device-posture`) is not emulated for the Duo: WebKit doesn't support it, and in Electron a posture set on one screen leaks into the others.
+- Galaxy Z Flip 7 and Razr (2025) sizes are panel pixels ÷ 2.625, not measured on the phones (marked with a yellow dot). Pose screens don't emulate the Device Posture API either, for the same leak reason as the Duo; they report the fold through viewport segments only.
 - The side strip, bars and keyboard are drawn from Apple's guidance and the Figma design, not measured on hardware: the page sizes are close, not exact.
 - Physical sizes come from each screen's diagonal; they ignore rounded corners and notches. Generic laptops and monitors use a typical diagonal for their resolution.
 - Unified scroll matches the window's scroll position by percentage. Pages that scroll an inner element instead of the window are not synced, and because layouts differ in height, the same % may land on slightly different content.

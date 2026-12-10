@@ -2,16 +2,43 @@ import type { Device } from './devices'
 
 export type Orientation = 'portrait' | 'landscape'
 
-/** iPhone Duo poses (Apple: closed, tent, open wide, partially folded, open tall, laptop). */
-export type Pose = 'closed' | 'tent' | 'wide' | 'book' | 'tall' | 'laptop'
-export const POSES: { id: Pose; name: string; hint: string }[] = [
+/**
+ * Poses of foldables. iPhone Duo (Apple: closed, tent, open wide, partially folded, open tall, laptop);
+ * book-style foldables like the Galaxy Z Fold (cover screen, open, book, flex); flip phones like the
+ * Razr and Galaxy Z Flip (cover screen, open, flex).
+ */
+export type Pose = 'closed' | 'tent' | 'wide' | 'book' | 'tall' | 'laptop' | 'open' | 'flex'
+export type PoseFamily = 'duo' | 'book' | 'flip'
+export interface PoseInfo { id: Pose; name: string; hint: string }
+export const POSES: PoseInfo[] = [
   { id: 'closed', name: 'Closed', hint: 'Outer screen' },
   { id: 'tent', name: 'Tent (stand)', hint: 'Always-On display, no apps' },
   { id: 'wide', name: 'Open wide', hint: 'Inner screen, flat' },
   { id: 'book', name: 'Book', hint: 'Half folded, fold kept clear' },
   { id: 'tall', name: 'Open tall', hint: 'Inner, upright, bars top and bottom' },
-  { id: 'laptop', name: 'Laptop', hint: 'Top half screen, keyboard below' }
+  { id: 'laptop', name: 'Laptop', hint: 'Top half screen, keyboard below' },
+  { id: 'open', name: 'Open', hint: 'Inner screen, flat' },
+  { id: 'flex', name: 'Flex (half open)', hint: 'Bent like a laptop; the page spans both halves' }
 ]
+
+const FAMILY_POSES: Record<PoseFamily, Pose[]> = {
+  duo: ['closed', 'tent', 'wide', 'book', 'tall', 'laptop'],
+  book: ['closed', 'open', 'book', 'flex'],
+  flip: ['closed', 'open', 'flex']
+}
+
+/** The poses a device offers, in order, with names for that device. */
+export function posesFor(d: Device): PoseInfo[] {
+  if (!d.poses) return []
+  return FAMILY_POSES[d.poses.family].map((id) => {
+    const p = POSES.find((x) => x.id === id)!
+    return id === 'closed' && d.poses!.family !== 'duo' ? { ...p, name: 'Cover screen', hint: 'Folded: the outer screen' } : p
+  })
+}
+
+export function poseName(d: Device, pose: Pose): string {
+  return posesFor(d).find((p) => p.id === pose)?.name ?? pose
+}
 
 /** Browser on iPhone. All use Apple's WebKit; they differ in user agent and toolbar. */
 export type IosBrowser = 'safari' | 'edge' | 'chrome' | 'firefox'
@@ -73,8 +100,8 @@ export interface ResolvedScreen {
   hinge: { orientation: 'vertical' | 'horizontal'; offset: number } | null
   /** Fold line to draw on the bezel, regardless of segments, as a fraction of the display (0.5 = middle). */
   creaseAt: { orientation: 'vertical' | 'horizontal'; at: number } | null
-  /** Closed Duo: the hinge runs along this edge of the outer screen. */
-  hingeEdge: 'left' | null
+  /** Closed: the hinge runs along this edge of the outer screen. */
+  hingeEdge: 'left' | 'bottom' | null
   rotatable: boolean
 }
 
@@ -91,13 +118,51 @@ export function effectiveScale(d: Device, requested: number | undefined): number
 export function poseOf(d: Device, o: DeviceOptions): Pose | null {
   if (!d.poses) return null
   if (d.fixedPose) return d.fixedPose
-  return POSES.some((p) => p.id === o.pose) ? o.pose! : o.open ? 'wide' : 'closed'
+  const list = posesFor(d)
+  return list.some((p) => p.id === o.pose) ? o.pose! : o.open ? list[1].id : 'closed'
+}
+
+const NO_CHROME: ScreenChrome = { side: 0, top: 0, bottom: 0, keyboard: 0 }
+
+/**
+ * Galaxy Z Fold and flip phones: the screen for a pose. Android draws no browser chrome here (as on
+ * the other Android screens). Bent poses report the fold as two viewport segments, as Chrome does
+ * when the device is half open; flat "Open" does not.
+ */
+function resolveAndroidPose(d: Device, o: DeviceOptions, pose: Pose): ResolvedScreen {
+  const inner = d.inner!
+  const flip = d.poses!.family === 'flip'
+  if (pose === 'closed') {
+    const landscape = o.orientation === 'landscape' && d.width !== d.height
+    const [w, h] = landscape ? [d.height, d.width] : [d.width, d.height]
+    return {
+      width: w, height: h, frameWidth: w, frameHeight: h, chrome: NO_CHROME, pose, noPage: false, bent: false,
+      dpr: d.dpr, landscape: w > h, angle: landscape ? 90 : 0, hinge: null, creaseAt: null,
+      hingeEdge: landscape ? null : flip ? 'bottom' : 'left', rotatable: true
+    }
+  }
+  // Book-style foldables turn sideways for flex, so the fold runs across like a laptop's hinge.
+  const turn = pose === 'flex' && !flip
+  let w = inner.width, h = inner.height
+  let dir = inner.hinge
+  if (turn) {
+    ;[w, h] = [h, w]
+    dir = dir === 'vertical' ? 'horizontal' : 'vertical'
+  }
+  const bent = pose === 'book' || pose === 'flex'
+  return {
+    width: w, height: h, frameWidth: w, frameHeight: h, chrome: NO_CHROME, pose, noPage: false, bent,
+    dpr: inner.dpr, landscape: w > h, angle: turn ? 90 : 0,
+    hinge: bent ? { orientation: dir, offset: Math.round((dir === 'vertical' ? w : h) / 2) } : null,
+    creaseAt: { orientation: dir, at: 0.5 }, hingeEdge: null, rotatable: false
+  }
 }
 
 /** iPhone Duo: the screen for a pose. Open wide and book are the inner display as it opens (landscape). */
 function resolvePose(d: Device, o: DeviceOptions, pose: Pose): ResolvedScreen {
+  if (d.poses!.family !== 'duo') return resolveAndroidPose(d, o, pose)
   const inner = d.inner!
-  const c = d.poses!
+  const c = { strip: d.poses!.strip ?? 0, topBar: d.poses!.topBar ?? 0, bottomBar: d.poses!.bottomBar ?? 0 }
   const strip = o.strip !== false
   const none: ScreenChrome = { side: 0, top: 0, bottom: 0, keyboard: 0 }
   let frameWidth: number, frameHeight: number, dpr: number

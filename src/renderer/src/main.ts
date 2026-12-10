@@ -1,6 +1,6 @@
 import './style.css'
 import { DEVICES, DEVICE_BY_ID, familyOf, GROUPS, screensFor, type Device, type Platform } from '../../shared/devices'
-import { canRotate, defaultOptions, effectiveScale, IOS_BROWSERS, physicalSize, POSES, poseOf, resolveScreen, type DeviceOptions, type IosBrowser, type Orientation, type Pose, type ResolvedScreen } from '../../shared/screen'
+import { canRotate, defaultOptions, effectiveScale, IOS_BROWSERS, physicalSize, poseName, poseOf, posesFor, resolveScreen, type DeviceOptions, type IosBrowser, type Orientation, type Pose, type ResolvedScreen } from '../../shared/screen'
 import type { ScreenRequest, ViewState } from '../../shared/ipc'
 import { partitionFor } from '../../shared/session'
 import { icon } from './icons'
@@ -315,7 +315,7 @@ function renderSidebar(): void {
     const onCount = all.filter((d) => on.has(d.id)).length
     const rows = shown
       .map((d) => {
-        const size = d.poses ? `${POSES.length} poses` : d.inner ? '2 screens' : `${d.width}×${d.height}`
+        const size = d.poses ? `${posesFor(d).length} poses` : d.inner ? '2 screens' : `${d.width}×${d.height}`
         const tip = [d.note, d.verified === false ? 'Sizes not yet checked on a real device' : ''].filter(Boolean).join(' · ')
         return `<button class="row ${on.has(d.id) ? 'on' : ''}" data-action="toggle-device" data-id="${d.id}" aria-pressed="${on.has(d.id)}" ${tip ? `title="${esc(tip)}"` : ''}>
           <span class="box">${on.has(d.id) ? icon('check', 12) : ''}</span>
@@ -517,7 +517,7 @@ function updateCard(card: HTMLElement, d: Device): void {
   const browser = d.platform === 'ios' ? o.browser ?? 'safari' : null
   const browserName = browser ? IOS_BROWSERS.find((b) => b.id === browser)!.name : ''
   const meta = pose
-    ? `${d.fixedPose ? '' : `${POSES.find((x) => x.id === pose)!.name} · `}${browserName} · ${s.noPage ? 'no page' : `page ${s.width}×${s.height}`} · @${fmt(s.dpr)}x`
+    ? [d.fixedPose ? '' : poseName(d, pose), browserName, s.noPage ? 'no page' : `page ${s.width}×${s.height}`, `@${fmt(s.dpr)}x`, browser ? '' : OS_LABEL[d.platform]].filter(Boolean).join(' · ')
     : `${s.width}×${s.height} · @${fmt(s.dpr)}x · ${OS_LABEL[d.platform]}${browser && browser !== 'safari' ? ` · ${browserName}` : ''}${scaleText}`
   const controls: string[] = [
     `<button class="icon-btn sm ${focused ? 'active' : ''}" data-action="focus" data-id="${d.id}" title="Focus view: show this screen large">${icon('eye', 13)}</button>`
@@ -538,13 +538,13 @@ function updateCard(card: HTMLElement, d: Device): void {
   }
   const head = card.querySelector<HTMLElement>('.card-head')!
   head.innerHTML = `<div class="label"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div><div class="meta" title="${esc(meta)}">${esc(meta)}</div></div>${controls.join('')}`
-  head.style.width = `${Math.max(190, cw + pad * 2)}px`
+  head.style.width = `${Math.max(d.parentId ? 250 : 190, cw + pad * 2)}px`
 
   // Second row: pose, browser and marker controls.
   const sub = card.querySelector<HTMLElement>('.card-sub')!
   const subControls: string[] = []
   if (pose && !d.fixedPose) {
-    subControls.push(`<select data-action="pose" data-id="${d.id}" title="Pose: how the device is held or set down">${POSES.map(
+    subControls.push(`<select data-action="pose" data-id="${d.id}" title="Pose: how the device is held or set down">${posesFor(d).map(
       (x) => `<option value="${x.id}" ${x.id === pose ? 'selected' : ''}>${x.name}${x.id === 'tent' ? ' · no page' : ''}</option>`
     ).join('')}</select>`)
   }
@@ -553,7 +553,7 @@ function updateCard(card: HTMLElement, d: Device): void {
       (b) => `<option value="${b.id}" ${b.id === browser ? 'selected' : ''}>${b.name}</option>`
     ).join('')}</select>`)
   }
-  if (pose) {
+  if (pose && d.poses?.family === 'duo') {
     subControls.push(`<button class="chip ${o.strip !== false ? 'on' : ''}" data-action="strip" data-id="${d.id}" title="Side strip: draw the browser and system controls (status, Dynamic Island, cameras) and narrow the page to match">Side strip</button>`)
   }
   if (d.kind === 'foldable') {
@@ -597,7 +597,9 @@ function updateCard(card: HTMLElement, d: Device): void {
     tick.classList.toggle('vertical', s.creaseAt?.orientation === 'vertical')
     tick.classList.toggle('horizontal', s.creaseAt?.orientation === 'horizontal')
   }
-  card.querySelector<HTMLElement>('.hinge-edge')!.hidden = !s.hingeEdge || !markers
+  const hingeEl = card.querySelector<HTMLElement>('.hinge-edge')!
+  hingeEl.hidden = !s.hingeEdge || !markers
+  hingeEl.classList.toggle('bottom', s.hingeEdge === 'bottom')
   renderDuoChrome(card, d, s, browser, z)
 
   const stand = card.querySelector<HTMLElement>('.stand')!
@@ -970,7 +972,7 @@ app.addEventListener('change', (e) => {
     }
     case 'pose': {
       const d = DEVICE_BY_ID.get(el.dataset.id ?? '')
-      if (d && POSES.some((x) => x.id === el.value)) {
+      if (d && posesFor(d).some((x) => x.id === el.value)) {
         const o = optionsFor(d)
         o.pose = el.value as Pose
         o.open = o.pose !== 'closed' && o.pose !== 'tent'

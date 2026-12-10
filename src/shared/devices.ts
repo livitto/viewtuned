@@ -1,4 +1,4 @@
-import { POSES, type Pose } from './screen'
+import { posesFor, type Pose, type PoseFamily } from './screen'
 /**
  * ViewTuned device catalog.
  *
@@ -21,16 +21,20 @@ export type DeviceKind = 'phone' | 'tablet' | 'foldable' | 'laptop' | 'desktop'
 export type Platform = 'ios' | 'ipados' | 'android' | 'macos' | 'windows'
 
 /**
- * Foldables with poses (iPhone Duo). The browser and system controls move to a strip on the
- * trailing (right) edge in most poses, so the page gets less than the full screen.
- * Values are estimates from Apple's iPhone Duo guidance; verify on a real device.
+ * Foldables with poses; each pose is its own screen on the canvas.
+ * - `duo` (iPhone Duo): the browser and system controls move to a strip on the trailing (right)
+ *   edge in most poses, so the page gets less than the full screen. Values are estimates from
+ *   Apple's iPhone Duo guidance; verify on a real device.
+ * - `book` (Galaxy Z Fold): cover screen, open, book, flex.
+ * - `flip` (Razr, Galaxy Z Flip): cover screen, open, flex. The fold runs across the inner screen.
  */
 export interface PoseChrome {
-  /** Width of the side strip (status bar, vertical Dynamic Island, browser controls), in CSS px. */
-  strip: number
-  /** Open tall (the only pose with horizontal bars): status bar and browser toolbar heights. */
-  topBar: number
-  bottomBar: number
+  family: PoseFamily
+  /** Duo: width of the side strip (status bar, vertical Dynamic Island, browser controls), in CSS px. */
+  strip?: number
+  /** Duo, open tall (the only pose with horizontal bars): status bar and browser toolbar heights. */
+  topBar?: number
+  bottomBar?: number
 }
 
 export interface InnerScreen {
@@ -109,13 +113,28 @@ export const DEVICES: Device[] = [
     id: 'galaxy-z-fold-5', name: 'Galaxy Z Fold 5', brand: 'Samsung', kind: 'foldable', year: 2023, platform: 'android',
     width: 344, height: 882, dpr: 3, inches: 6.2, mobile: true, touch: true, defaultOn: true,
     inner: { width: 882, height: 1104, dpr: 2.625, inches: 7.6, hinge: 'vertical', segments: true },
+    poses: { family: 'book' },
     verified: false, note: 'Chrome DevTools preset sizes'
+  },
+  {
+    id: 'galaxy-z-flip-7', name: 'Galaxy Z Flip 7', brand: 'Samsung', kind: 'foldable', year: 2025, platform: 'android',
+    width: 361, height: 399, dpr: 2.625, inches: 4.1, mobile: true, touch: true,
+    inner: { width: 412, height: 960, dpr: 2.625, inches: 6.9, hinge: 'horizontal', segments: true },
+    poses: { family: 'flip' },
+    verified: false, note: 'Panel pixels ÷ 2.625 (cover 948×1048, inner 1080×2520). Check on a real device.'
+  },
+  {
+    id: 'razr-2025', name: 'Motorola Razr (2025)', brand: 'Motorola', kind: 'foldable', year: 2025, platform: 'android',
+    width: 406, height: 406, dpr: 2.625, inches: 3.6, mobile: true, touch: true,
+    inner: { width: 412, height: 1006, dpr: 2.625, inches: 6.9, hinge: 'horizontal', segments: true },
+    poses: { family: 'flip' },
+    verified: false, note: 'Panel pixels ÷ 2.625 (cover 1066×1066, inner 1080×2640). Check on a real device.'
   },
   {
     id: 'iphone-duo', name: 'iPhone Duo', brand: 'Apple', kind: 'foldable', year: 2026, platform: 'ios',
     width: 466, height: 678, dpr: 3, inches: 5.4, mobile: true, touch: true,
     inner: { width: 951, height: 669, dpr: 3, inches: 7.6, hinge: 'vertical', segments: false },
-    poses: { strip: 84, topBar: 24, bottomBar: 67 },
+    poses: { family: 'duo', strip: 84, topBar: 24, bottomBar: 67 },
     verified: false, note: 'Screen size in points. The browser’s side strip makes pages narrower (about 382 px closed). Strip and bar sizes are estimates.'
   },
 
@@ -140,7 +159,7 @@ export const DEVICES: Device[] = [
  * opens all of them. Each is a copy of the device with its pose fixed, `<device id>--<pose>`.
  */
 export const POSE_SCREENS: Device[] = DEVICES.filter((d) => d.poses).flatMap((d) =>
-  POSES.map((p) => ({ ...d, id: `${d.id}--${p.id}`, name: `${d.name} · ${p.name}`, parentId: d.id, fixedPose: p.id, defaultOn: false }))
+  posesFor(d).map((p) => ({ ...d, id: `${d.id}--${p.id}`, name: `${d.name} · ${p.name}`, parentId: d.id, fixedPose: p.id, defaultOn: false }))
 )
 
 /** The screens a sidebar device puts on the canvas: one per pose, or the device itself. */

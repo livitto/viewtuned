@@ -276,6 +276,10 @@ button { cursor: pointer; }
 .hinge-edge[hidden] { display: none; }
 .hinge-edge::before, .hinge-edge::after { content: ''; position: absolute; left: -3.5px; width: 10px; height: 10px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px #fff; }
 .hinge-edge::before { top: -5px; } .hinge-edge::after { bottom: -5px; }
+/* Closed flip phone: the hinge runs along the bottom of the cover screen. */
+.hinge-edge.bottom { left: 18%; right: 18%; top: auto; bottom: -3px; width: auto; height: 3px; }
+.hinge-edge.bottom::before, .hinge-edge.bottom::after { top: -3.5px; bottom: auto; }
+.hinge-edge.bottom::before { left: -5px; } .hinge-edge.bottom::after { left: auto; right: -5px; }
 .stand.desktop { width: 90px; height: 19px; background:
   linear-gradient(var(--chip-bg), var(--chip-bg)) center top / 18px 14px no-repeat,
   linear-gradient(var(--chip-bg), var(--chip-bg)) center bottom / 90px 5px no-repeat; }
