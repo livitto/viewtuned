@@ -1,3 +1,4 @@
+import { POSES, type Pose } from './screen'
 /**
  * ViewTuned device catalog.
  *
@@ -62,6 +63,9 @@ export interface Device {
   inner?: InnerScreen
   /** Supports the Pose menu (closed, tent, open wide, book, open tall, laptop). */
   poses?: PoseChrome
+  /** A pose screen: the device it is a pose of, and its fixed pose. */
+  parentId?: string
+  fixedPose?: Pose
   scaling?: number[]
   defaultScale?: number
   defaultOn?: boolean
@@ -131,4 +135,23 @@ export const DEVICES: Device[] = [
   { id: 'monitor-super-ultrawide', name: 'Super ultrawide 32:9', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 5120, height: 1440, dpr: 1, inches: 49, mobile: false, touch: false, scaling: [1, 1.25] }
 ]
 
-export const DEVICE_BY_ID = new Map(DEVICES.map((d) => [d.id, d]))
+/**
+ * A device with poses (iPhone Duo) is shown as one screen per pose: switching it on in the sidebar
+ * opens all of them. Each is a copy of the device with its pose fixed, `<device id>--<pose>`.
+ */
+export const POSE_SCREENS: Device[] = DEVICES.filter((d) => d.poses).flatMap((d) =>
+  POSES.map((p) => ({ ...d, id: `${d.id}--${p.id}`, name: `${d.name} · ${p.name}`, parentId: d.id, fixedPose: p.id, defaultOn: false }))
+)
+
+/** The screens a sidebar device puts on the canvas: one per pose, or the device itself. */
+export function screensFor(d: Device): Device[] {
+  return d.poses ? POSE_SCREENS.filter((v) => v.parentId === d.id) : [d]
+}
+
+/** The device and its pose screens, which share the browser and marker settings. */
+export function familyOf(d: Device): Device[] {
+  const parent = DEVICE_BY_ID.get(d.parentId ?? d.id) ?? d
+  return parent.poses ? [parent, ...screensFor(parent)] : [d]
+}
+
+export const DEVICE_BY_ID = new Map([...DEVICES, ...POSE_SCREENS].map((d) => [d.id, d]))

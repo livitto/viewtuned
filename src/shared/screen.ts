@@ -90,6 +90,7 @@ export function effectiveScale(d: Device, requested: number | undefined): number
 
 export function poseOf(d: Device, o: DeviceOptions): Pose | null {
   if (!d.poses) return null
+  if (d.fixedPose) return d.fixedPose
   return POSES.some((p) => p.id === o.pose) ? o.pose! : o.open ? 'wide' : 'closed'
 }
 

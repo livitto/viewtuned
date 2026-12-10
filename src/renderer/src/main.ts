@@ -1,5 +1,5 @@
 import './style.css'
-import { DEVICES, DEVICE_BY_ID, GROUPS, type Device, type Platform } from '../../shared/devices'
+import { DEVICES, DEVICE_BY_ID, familyOf, GROUPS, screensFor, type Device, type Platform } from '../../shared/devices'
 import { canRotate, defaultOptions, effectiveScale, IOS_BROWSERS, physicalSize, POSES, poseOf, resolveScreen, type DeviceOptions, type IosBrowser, type Orientation, type Pose, type ResolvedScreen } from '../../shared/screen'
 import type { ScreenRequest, ViewState } from '../../shared/ipc'
 import { partitionFor } from '../../shared/session'
@@ -101,7 +101,7 @@ function optionsFor(d: Device): DeviceOptions {
 
 function enabledDevices(): Device[] {
   const on = new Set(state.enabled)
-  return DEVICES.filter((d) => on.has(d.id))
+  return DEVICES.filter((d) => on.has(d.id)).flatMap(screensFor)
 }
 
 /** The devices on the canvas: the enabled ones, or the two being compared. */
@@ -315,7 +315,7 @@ function renderSidebar(): void {
     const onCount = all.filter((d) => on.has(d.id)).length
     const rows = shown
       .map((d) => {
-        const size = d.inner ? '2 screens' : `${d.width}×${d.height}`
+        const size = d.poses ? `${POSES.length} poses` : d.inner ? '2 screens' : `${d.width}×${d.height}`
         const tip = [d.note, d.verified === false ? 'Sizes not yet checked on a real device' : ''].filter(Boolean).join(' · ')
         return `<button class="row ${on.has(d.id) ? 'on' : ''}" data-action="toggle-device" data-id="${d.id}" aria-pressed="${on.has(d.id)}" ${tip ? `title="${esc(tip)}"` : ''}>
           <span class="box">${on.has(d.id) ? icon('check', 12) : ''}</span>
@@ -386,7 +386,7 @@ const cards = new Map<string, HTMLElement>()
 
 function makeWebview(d: Device): WebviewElement {
   const wv = document.createElement('webview') as WebviewElement
-  const partition = partitionFor(state.sharedLogin ? null : d.id)
+  const partition = partitionFor(state.sharedLogin ? null : d.parentId ?? d.id)
   wv.setAttribute('partition', partition)
   wv.setAttribute('src', 'about:blank')
   wv.dataset.partition = partition
@@ -517,7 +517,7 @@ function updateCard(card: HTMLElement, d: Device): void {
   const browser = d.platform === 'ios' ? o.browser ?? 'safari' : null
   const browserName = browser ? IOS_BROWSERS.find((b) => b.id === browser)!.name : ''
   const meta = pose
-    ? `${POSES.find((x) => x.id === pose)!.name} · ${browserName} · ${s.noPage ? 'no page' : `page ${s.width}×${s.height}`} · @${fmt(s.dpr)}x`
+    ? `${d.fixedPose ? '' : `${POSES.find((x) => x.id === pose)!.name} · `}${browserName} · ${s.noPage ? 'no page' : `page ${s.width}×${s.height}`} · @${fmt(s.dpr)}x`
     : `${s.width}×${s.height} · @${fmt(s.dpr)}x · ${OS_LABEL[d.platform]}${browser && browser !== 'safari' ? ` · ${browserName}` : ''}${scaleText}`
   const controls: string[] = [
     `<button class="icon-btn sm ${focused ? 'active' : ''}" data-action="focus" data-id="${d.id}" title="Focus view: show this screen large">${icon('eye', 13)}</button>`
@@ -543,7 +543,7 @@ function updateCard(card: HTMLElement, d: Device): void {
   // Second row: pose, browser and marker controls.
   const sub = card.querySelector<HTMLElement>('.card-sub')!
   const subControls: string[] = []
-  if (pose) {
+  if (pose && !d.fixedPose) {
     subControls.push(`<select data-action="pose" data-id="${d.id}" title="Pose: how the device is held or set down">${POSES.map(
       (x) => `<option value="${x.id}" ${x.id === pose ? 'selected' : ''}>${x.name}${x.id === 'tent' ? ' · no page' : ''}</option>`
     ).join('')}</select>`)
@@ -650,7 +650,7 @@ function renderCanvas(): void {
       // Shared login switched: a screen's session can only be set before its page loads,
       // so give it a fresh webview in the right session.
       const wv = card.querySelector<WebviewElement>('webview')!
-      const partition = partitionFor(state.sharedLogin ? null : d.id)
+      const partition = partitionFor(state.sharedLogin ? null : d.parentId ?? d.id)
       if (wv.dataset.partition !== partition) wv.replaceWith(makeWebview(d))
     }
     updateCard(card, d)
@@ -878,12 +878,18 @@ app.addEventListener('click', (e) => {
       break
     case 'strip':
       if (!device) break
-      optionsFor(device).strip = optionsFor(device).strip === false
+      {
+        const on = optionsFor(device).strip === false
+        for (const x of familyOf(device)) optionsFor(x).strip = on
+      }
       commit()
       break
     case 'markers':
       if (!device) break
-      optionsFor(device).markers = optionsFor(device).markers === false
+      {
+        const on = optionsFor(device).markers === false
+        for (const x of familyOf(device)) optionsFor(x).markers = on
+      }
       commit()
       break
     case 'segments':
@@ -975,7 +981,7 @@ app.addEventListener('change', (e) => {
     case 'browser': {
       const d = DEVICE_BY_ID.get(el.dataset.id ?? '')
       if (d && IOS_BROWSERS.some((b) => b.id === el.value)) {
-        optionsFor(d).browser = el.value as IosBrowser
+        for (const x of familyOf(d)) optionsFor(x).browser = el.value as IosBrowser
         commit()
       }
       break
