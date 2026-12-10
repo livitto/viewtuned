@@ -185,7 +185,7 @@ const isMac = api.platform === 'darwin'
 app.innerHTML = `
   <header class="titlebar ${isMac ? 'mac' : ''}">
     <div></div>
-    <div class="title"><span class="logo">VT</span><b>ViewTuned</b><span class="host" id="host"></span></div>
+    <div class="title"><svg class="logo" viewBox="6 26 88 66" aria-hidden="true"><rect x="10" y="30" width="80" height="58" rx="8"/><rect class="mid" x="10" y="48" width="46" height="40" rx="7"/><rect class="small" x="10" y="60" width="20" height="28" rx="5"/></svg><b>ViewTuned</b><span class="host" id="host"></span></div>
     <div class="right">
       <button class="pill" id="shared-pill" data-action="shared-pill" aria-expanded="false" aria-haspopup="dialog">
         ${icon('users', 14)}<span id="shared-label"></span>${icon('info', 13)}
