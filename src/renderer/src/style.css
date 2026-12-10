@@ -188,6 +188,12 @@ button { cursor: pointer; }
 .card-head .icon-btn { color: var(--chip-text); }
 .card-head .icon-btn:hover:not(:disabled) { background: var(--chip-hover); }
 .card-head select { background: var(--chip-hover); color: var(--chip-text); border: 1px solid var(--chip-border); border-radius: 6px; font-size: 11px; padding: 2px 4px; }
+.card-sub {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 8px; max-width: 100%;
+  background: var(--chip-bg); color: var(--chip-text); border: 1px solid var(--chip-border);
+}
+.card-sub[hidden] { display: none; }
+.card-sub select { background: var(--chip-hover); color: var(--chip-text); border: 1px solid var(--chip-border); border-radius: 6px; font-size: 11px; padding: 2px 4px; }
 .chip { border: 1px solid var(--chip-border); background: transparent; border-radius: 6px; font-size: 10px; font-weight: 600; padding: 2px 6px; color: var(--chip-muted); display: inline-flex; gap: 4px; align-items: center; }
 .chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .status { height: 2px; align-self: stretch; border-radius: 1px; overflow: hidden; }
@@ -212,10 +218,38 @@ button { cursor: pointer; }
 }
 .bezel.laptop, .bezel.desktop { padding: 3px; border-radius: 6px; }
 .screen { position: relative; background: #fff; overflow: hidden; border-radius: 14px; }
-.screen webview { display: flex; width: 100%; height: 100%; background: #fff; }
+.screen webview { display: flex; position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; }
+
+/* iPhone Duo: what surrounds the page. Drawn at device size (CSS px) and scaled with transform. */
+.duo { position: absolute; left: 0; top: 0; transform-origin: 0 0; z-index: 3; color: #fff; font: 600 11px/1.2 -apple-system, BlinkMacSystemFont, 'Inter', sans-serif; pointer-events: none; }
+.duo[hidden] { display: none; }
+.duo-strip { background: #16181d; display: flex; flex-direction: column; align-items: center; padding-top: 14px; gap: 10px; }
+.duo-strip .island { width: 30px; height: 96px; border-radius: 15px; background: #000; display: flex; justify-content: center; padding-top: 12px; }
+.duo .cam { display: block; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #3a4a6a, #10141c 70%); box-shadow: 0 0 0 2px #0b0d10; }
+.duo-strip .time { font-size: 15px; }
+.duo-strip .battery { width: 26px; height: 12px; border-radius: 3px; border: 1.5px solid rgba(255, 255, 255, 0.8); background: linear-gradient(90deg, rgba(255,255,255,0.85) 70%, transparent 70%); }
+.duo-strip .browser-controls { margin-top: auto; margin-bottom: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.duo-strip .browser-controls b { font-size: 11px; color: #8fb3ff; }
+.duo-strip .browser-controls span { width: 50px; height: 44px; border-radius: 14px; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; font-size: 18px; }
+.duo-top { display: flex; align-items: center; justify-content: space-between; padding: 0 22px; background: rgba(255, 255, 255, 0.96); color: #111; font-size: 14px; }
+.duo-top .cam { box-shadow: none; }
+.duo-bottom { background: #16181d; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px 16px; }
+.duo-bottom .address { align-self: stretch; height: 30px; border-radius: 15px; background: rgba(255, 255, 255, 0.14); display: grid; place-items: center; font-size: 13px; font-weight: 500; }
+.duo-bottom .row { display: flex; gap: 34px; align-items: center; font-size: 17px; }
+.duo-bottom .row b { font-size: 12px; color: #8fb3ff; }
+.duo-keyboard { background: #2a2c33; display: flex; flex-direction: column; justify-content: center; gap: 9px; padding: 12px 10px; }
+.duo-keyboard .keys { display: flex; justify-content: center; gap: 6px; }
+.duo-keyboard .keys span { width: 56px; height: 52px; border-radius: 8px; background: rgba(255, 255, 255, 0.14); display: grid; place-items: center; font-size: 18px; font-weight: 500; }
+.duo-keyboard .keys span.space { width: 300px; font-size: 14px; }
+.duo-keyboard .kb-note { text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.5); }
+.duo-aod { background: #050608; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.duo-aod .clock { font-size: 96px; font-weight: 700; color: rgba(255, 255, 255, 0.78); letter-spacing: -2px; }
+.duo-aod .date { font-size: 22px; color: rgba(255, 255, 255, 0.55); }
+.duo-aod .live { width: 70%; height: 64px; border-radius: 32px; background: rgba(255, 255, 255, 0.1); margin: 18px 0; }
+.duo-aod .aod-note { font-size: 20px; color: var(--warn); }
 
 /* Where the screen folds: dashed line over the page (does not block clicks). */
-.fold-line { position: absolute; pointer-events: none; z-index: 2; }
+.fold-line { position: absolute; pointer-events: none; z-index: 4; }
 .fold-line[hidden] { display: none; }
 .fold-line.vertical { top: 0; bottom: 0; left: 50%; width: 0; border-left: 2px dashed rgba(255, 168, 38, 0.95); margin-left: -1px; }
 .fold-line.horizontal { left: 0; right: 0; top: 50%; height: 0; border-top: 2px dashed rgba(255, 168, 38, 0.95); margin-top: -1px; }
@@ -224,13 +258,24 @@ button { cursor: pointer; }
   padding: 1px 5px; border-radius: 4px; letter-spacing: 0.02em; white-space: nowrap;
 }
 .fold-line.vertical span { top: 6px; left: 0; transform: translateX(-50%); }
+/* Bent (book, laptop): an orange band where taps should not go. */
+.fold-line.bent.vertical { border-left: 0; width: var(--fold-band); margin-left: calc(var(--fold-band) / -2); background: rgba(255, 168, 38, 0.24); box-shadow: inset 1px 0 rgba(255,168,38,0.9), inset -1px 0 rgba(255,168,38,0.9); }
+.fold-line.bent.horizontal { border-top: 0; height: var(--fold-band); margin-top: calc(var(--fold-band) / -2); background: rgba(255, 168, 38, 0.3); box-shadow: inset 0 1px rgba(255,168,38,0.9), inset 0 -1px rgba(255,168,38,0.9); }
+.fold-line.bent.vertical span { left: 50%; }
+.fold-line.bent.horizontal span { top: 50%; }
 .fold-line.horizontal span { left: 6px; top: 0; transform: translateY(-50%); }
-.crease { position: absolute; background: var(--warn); opacity: 0.9; border-radius: 2px; }
+/* Break points: orange dots with a white ring on the bezel, where the screen folds. */
+.crease { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0,0,0,0.4); z-index: 4; }
 .crease[hidden] { display: none; }
-.crease.vertical { width: 3px; height: 10px; left: calc(50% - 1.5px); }
-.crease.vertical.top { top: -14px; } .crease.vertical.bottom { bottom: -14px; }
-.crease.horizontal { height: 3px; width: 10px; top: calc(50% - 1.5px); }
-.crease.horizontal.top { left: -14px; } .crease.horizontal.bottom { right: -14px; }
+.crease.vertical { left: calc(50% - 5px); }
+.crease.vertical.top { top: -5px; } .crease.vertical.bottom { bottom: -5px; }
+.crease.horizontal { top: calc(50% - 5px); }
+.crease.horizontal.top { left: -5px; } .crease.horizontal.bottom { right: -5px; }
+/* Closed iPhone Duo: the hinge runs along the left edge. */
+.hinge-edge { position: absolute; left: -3px; top: 18%; bottom: 18%; width: 3px; border-radius: 2px; background: rgba(255, 168, 38, 0.7); z-index: 4; }
+.hinge-edge[hidden] { display: none; }
+.hinge-edge::before, .hinge-edge::after { content: ''; position: absolute; left: -3.5px; width: 10px; height: 10px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px #fff; }
+.hinge-edge::before { top: -5px; } .hinge-edge::after { bottom: -5px; }
 .stand.desktop { width: 90px; height: 19px; background:
   linear-gradient(var(--chip-bg), var(--chip-bg)) center top / 18px 14px no-repeat,
   linear-gradient(var(--chip-bg), var(--chip-bg)) center bottom / 90px 5px no-repeat; }

@@ -1,6 +1,6 @@
 import { webContents as allWebContents, type WebContents } from 'electron'
 import { DEVICE_BY_ID, type Device } from '../shared/devices'
-import { defaultOptions, resolveScreen, type ResolvedScreen } from '../shared/screen'
+import { defaultOptions, resolveScreen, type IosBrowser, type ResolvedScreen } from '../shared/screen'
 import type { ScreenRequest, ViewState } from '../shared/ipc'
 import { userAgentFor } from './userAgents'
 import { deviceSession, isAllowedPageUrl } from './security'
@@ -10,6 +10,8 @@ interface Entry {
   wc: WebContents
   screen: ResolvedScreen
   zoom: number
+  /** iPhones: the emulated browser (user agent). */
+  browser: IosBrowser
   /** Serialises emulation commands so they are applied in order. */
   queue: Promise<void>
   /** A metrics update is already waiting in the queue; it will read the latest screen and zoom. */
@@ -142,6 +144,18 @@ export class ScreenManager {
         entry.zoom = req.zoom
         this.queueMetrics(entry)
       }
+      const browser = req.options.browser ?? 'safari'
+      if (browser !== entry.browser) {
+        entry.browser = browser
+        void this.enqueue(entry, async () => {
+          await this.applyUserAgent(entry)
+          // The new user agent applies from the next load.
+          if (!entry.wc.isDestroyed() && entry.wc.getURL() !== BLANK) {
+            entry.steeredAt = Date.now()
+            entry.wc.reload()
+          }
+        })
+      }
     }
   }
 
@@ -161,6 +175,7 @@ export class ScreenManager {
       wc,
       screen: resolveScreen(device, req.options),
       zoom: req.zoom,
+      browser: req.options.browser ?? 'safari',
       queue: Promise.resolve(),
       metricsQueued: false,
       steeredAt: 0,
@@ -174,15 +189,10 @@ export class ScreenManager {
       if (this.entries.get(deviceId) === entry) this.entries.delete(deviceId)
     })
 
-    const ua = userAgentFor(device)
-    wc.setUserAgent(ua.userAgent) // so the very first request already carries the device's user agent
+    wc.setUserAgent(userAgentFor(device, entry.browser).userAgent) // so the very first request already carries the device's user agent
     await this.enqueue(entry, async () => {
       if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
-      await this.send(wc, 'Emulation.setUserAgentOverride', {
-        userAgent: ua.userAgent,
-        platform: ua.platform,
-        ...(ua.metadata ? { userAgentMetadata: ua.metadata } : {})
-      })
+      await this.applyUserAgent(entry)
       await this.send(wc, 'Emulation.setTouchEmulationEnabled', device.touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false })
       await this.send(wc, 'Emulation.setEmitTouchEventsForMouse', { enabled: device.touch, configuration: device.touch ? 'mobile' : 'desktop' })
       await this.applyMetrics(entry)
@@ -275,6 +285,18 @@ export class ScreenManager {
     })
   }
 
+  private async applyUserAgent(entry: Entry): Promise<void> {
+    const wc = entry.wc
+    if (wc.isDestroyed() || !wc.debugger.isAttached()) return
+    const ua = userAgentFor(entry.device, entry.browser)
+    wc.setUserAgent(ua.userAgent)
+    await this.send(wc, 'Emulation.setUserAgentOverride', {
+      userAgent: ua.userAgent,
+      platform: ua.platform,
+      ...(ua.metadata ? { userAgentMetadata: ua.metadata } : {})
+    })
+  }
+
   private async applyMetrics(entry: Entry): Promise<void> {
     const wc = entry.wc
     if (wc.isDestroyed() || !wc.debugger.isAttached()) return
@@ -286,16 +308,18 @@ export class ScreenManager {
       mobile: entry.device.mobile,
       // The page is laid out at the device's true size and drawn at this scale.
       scale: entry.zoom,
-      screenWidth: s.width,
-      screenHeight: s.height,
+      // The whole display; the viewport above is what is left after browser and system controls.
+      screenWidth: s.frameWidth,
+      screenHeight: s.frameHeight,
       screenOrientation: { type: s.landscape ? 'landscapePrimary' : 'portraitPrimary', angle: s.angle },
       // The fold, as CSS viewport segments (window.viewport.segments, horizontal-viewport-segments).
       // Passed here rather than via Emulation.setDisplayFeaturesOverride, which Electron 45 ignores
       // and which can crash the app when pages navigate.
       ...(s.hinge ? { displayFeature: { orientation: s.hinge.orientation, offset: s.hinge.offset, maskLength: 0 } } : {})
     })
-    if (entry.device.kind === 'foldable') {
+    if (entry.device.kind === 'foldable' && !s.pose) {
       // Device Posture API. Experimental in Chromium, so a failure must not break the screen.
+      // Not used for iPhone Duo: WebKit (every iPhone browser) does not support it.
       try {
         await this.send(wc, 'Emulation.setDevicePostureOverride', { posture: { type: s.hinge ? 'folded' : 'continuous' } })
       } catch {

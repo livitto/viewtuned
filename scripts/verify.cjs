@@ -216,6 +216,52 @@ async function run() {
     await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`)
     await sleep(1500)
 
+    // ---- iPhone Duo poses, side strip, fold markers and browser
+    await click('.row[data-id="iphone-duo"]')
+    await sleep(800)
+    await go(local + 'long')
+    await settle(local + 'long')
+    await sleep(800)
+    const duo = () => screens().get('iphone-duo')
+    const duoPage = () => duo().executeJavaScript(`({ w: innerWidth, h: innerHeight, ua: navigator.userAgent, sw: screen.width, sh: screen.height,
+      segs: window.viewport && window.viewport.segments ? window.viewport.segments.length : null})`)
+    const setSel = (action, value) => ui(`(() => { const el = document.querySelector('select[data-action="${action}"][data-id="iphone-duo"]'); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true })()`)
+    const duoUi = () => ui(`(() => { const c = document.querySelector('.card[data-id="iphone-duo"]'); const vis = (sel) => { const e = c.querySelector(sel); return !!e && !e.hidden }; const f = c.querySelector('.fold-line');
+      return { strip: vis('.duo-strip'), top: vis('.duo-top'), bottom: vis('.duo-bottom'), keyboard: vis('.duo-keyboard'), aod: vis('.duo-aod'), fold: vis('.fold-line'), bent: f.classList.contains('bent'),
+        dots: [...c.querySelectorAll('.crease')].filter((e) => !e.hidden).length, hinge: vis('.hinge-edge'), meta: c.querySelector('.card-head .meta').textContent } })()`)
+    const poseCase = async (pose) => { await setSel('pose', pose); await sleep(1800); return { page: await duoPage(), ui: await duoUi() } }
+    let r = await poseCase('closed')
+    check('Duo closed: side strip narrows the page to 382, screen stays 466×678', r.page.w === 382 && r.page.h === 678 && r.page.sw === 466 && r.ui.strip && r.ui.hinge, `page ${r.page.w}×${r.page.h} screen ${r.page.sw}×${r.page.sh}`)
+    await shootWindow('duo-closed')
+    r = await poseCase('tent')
+    check('Duo tent: Always-On display shown instead of the page', r.ui.aod && /no page/.test(r.ui.meta), r.ui.meta)
+    r = await poseCase('wide')
+    check('Duo open wide: page 867×669, flat fold line + 2 break-point dots', r.page.w === 867 && r.page.h === 669 && r.ui.fold && !r.ui.bent && r.ui.dots === 2 && r.page.segs !== 2, `page ${r.page.w}×${r.page.h}`)
+    r = await poseCase('book')
+    check('Duo book: fold zone shown, fold reported as 2 viewport segments', r.ui.bent && r.ui.dots === 2 && r.page.segs === 2, `segments ${r.page.segs}`)
+    await screenshots('duo-book')
+    r = await poseCase('tall')
+    check('Duo open tall: bars top and bottom, page 669×860', r.page.w === 669 && r.page.h === 860 && r.ui.top && r.ui.bottom && !r.ui.strip, `page ${r.page.w}×${r.page.h}`)
+    r = await poseCase('laptop')
+    check('Duo laptop: keyboard below, page is the top half (669×470)', r.page.w === 669 && r.page.h === 470 && r.ui.keyboard && r.ui.bent && r.ui.dots === 2, `page ${r.page.w}×${r.page.h}`)
+    await shootWindow('duo-laptop')
+    await setSel('pose', 'closed'); await sleep(600)
+    await click('[data-action="strip"][data-id="iphone-duo"]'); await sleep(1500)
+    r = { page: await duoPage(), ui: await duoUi() }
+    check('Duo side strip off: page gets the full 466 width', r.page.w === 466 && !r.ui.strip, `page ${r.page.w}`)
+    await click('[data-action="strip"][data-id="iphone-duo"]'); await sleep(600)
+    await click('[data-action="markers"][data-id="iphone-duo"]'); await sleep(400)
+    r = { ui: await duoUi() }
+    check('Duo fold markers off: no dots or hinge drawn', !r.ui.hinge && r.ui.dots === 0)
+    await click('[data-action="markers"][data-id="iphone-duo"]'); await sleep(400)
+    await setSel('browser', 'edge'); await sleep(2500); await settle(local); await sleep(500)
+    r = { page: await duoPage(), ui: await duoUi() }
+    check('Duo browser Edge: page sees the EdgiOS user agent, strip shows Edge', /EdgiOS\//.test(r.page.ua) && /Edge/.test(r.ui.meta), r.page.ua.slice(-60))
+    await shootWindow('duo-edge')
+    await setSel('browser', 'safari'); await sleep(1500)
+    await click('.row[data-id="iphone-duo"]')
+    await sleep(800)
+
     // ---- A page wider than the screen is flagged, with the element that sticks out
     await go(local + 'wide')
     await settle(local + 'wide')

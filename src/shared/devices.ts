@@ -19,6 +19,19 @@
 export type DeviceKind = 'phone' | 'tablet' | 'foldable' | 'laptop' | 'desktop'
 export type Platform = 'ios' | 'ipados' | 'android' | 'macos' | 'windows'
 
+/**
+ * Foldables with poses (iPhone Duo). The browser and system controls move to a strip on the
+ * trailing (right) edge in most poses, so the page gets less than the full screen.
+ * Values are estimates from Apple's iPhone Duo guidance; verify on a real device.
+ */
+export interface PoseChrome {
+  /** Width of the side strip (status bar, vertical Dynamic Island, browser controls), in CSS px. */
+  strip: number
+  /** Open tall (the only pose with horizontal bars): status bar and browser toolbar heights. */
+  topBar: number
+  bottomBar: number
+}
+
 export interface InnerScreen {
   width: number
   height: number
@@ -47,6 +60,8 @@ export interface Device {
   mobile: boolean
   touch: boolean
   inner?: InnerScreen
+  /** Supports the Pose menu (closed, tent, open wide, book, open tall, laptop). */
+  poses?: PoseChrome
   scaling?: number[]
   defaultScale?: number
   defaultOn?: boolean
@@ -96,7 +111,8 @@ export const DEVICES: Device[] = [
     id: 'iphone-duo', name: 'iPhone Duo', brand: 'Apple', kind: 'foldable', year: 2026, platform: 'ios',
     width: 466, height: 678, dpr: 3, inches: 5.4, mobile: true, touch: true,
     inner: { width: 951, height: 669, dpr: 3, inches: 7.6, hinge: 'vertical', segments: false },
-    verified: false, note: 'Screen size in points. Safari’s side toolbar makes pages narrower (about 382 px closed).'
+    poses: { strip: 84, topBar: 24, bottomBar: 67 },
+    verified: false, note: 'Screen size in points. The browser’s side strip makes pages narrower (about 382 px closed). Strip and bar sizes are estimates.'
   },
 
   // ---- Laptops

@@ -1,4 +1,5 @@
 import type { Device, Platform } from '../shared/devices'
+import type { IosBrowser } from '../shared/screen'
 
 export interface UserAgentProfile {
   userAgent: string
@@ -48,14 +49,29 @@ function chromeProfile(platform: Platform, mobile: boolean, chromeFull: string):
   }
 }
 
-export function userAgentFor(device: Device): UserAgentProfile {
+/**
+ * Other browsers on iPhone use Apple's WebKit too and add their own token: EdgiOS, CriOS, FxiOS.
+ * Version numbers are representative (late 2026); sites usually only test for the token.
+ */
+function iosUserAgent(browser: IosBrowser): string {
+  const base = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+  switch (browser) {
+    case 'edge':
+      return `${base} Version/${SAFARI_VERSION} EdgiOS/143.0.3650.70 Mobile/15E148 Safari/605.1.15`
+    case 'chrome':
+      return `${base} CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1`
+    case 'firefox':
+      return `${base} FxiOS/146.0 Mobile/15E148 Safari/605.1.15`
+    default:
+      return `${base} Version/${SAFARI_VERSION} Mobile/15E148 Safari/604.1`
+  }
+}
+
+export function userAgentFor(device: Device, browser: IosBrowser = 'safari'): UserAgentProfile {
   const chromeFull = process.versions.chrome
   switch (device.platform) {
     case 'ios':
-      return {
-        userAgent: `Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${SAFARI_VERSION} Mobile/15E148 Safari/604.1`,
-        platform: 'iPhone'
-      }
+      return { userAgent: iosUserAgent(browser), platform: 'iPhone' }
     case 'ipados':
       // iPad Safari asks for desktop sites by default and sends a Mac user agent.
       return {

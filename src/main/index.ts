@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { IPC, type ScreenRequest } from '../shared/ipc'
 import { DEVICE_BY_ID } from '../shared/devices'
+import { IOS_BROWSERS, POSES } from '../shared/screen'
 import { ScreenManager } from './screens'
 import { installNavigationGuards, isAllowedPageUrl } from './security'
 
@@ -50,7 +51,11 @@ function parseRequests(raw: unknown): ScreenRequest[] {
         orientation: options.orientation === 'landscape' ? 'landscape' : 'portrait',
         open: options.open === true,
         segments: options.segments === true,
-        scale: finite(options.scale, 0.5, 4) ? options.scale : 1
+        scale: finite(options.scale, 0.5, 4) ? options.scale : 1,
+        pose: POSES.some((p) => p.id === options.pose) ? options.pose : undefined,
+        browser: IOS_BROWSERS.some((b) => b.id === options.browser) ? options.browser : undefined,
+        strip: options.strip !== false,
+        markers: options.markers !== false
       }
     })
   }

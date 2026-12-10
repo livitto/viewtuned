@@ -1,6 +1,6 @@
 import './style.css'
 import { DEVICES, DEVICE_BY_ID, GROUPS, type Device, type Platform } from '../../shared/devices'
-import { canRotate, defaultOptions, effectiveScale, physicalSize, resolveScreen, type DeviceOptions, type Orientation } from '../../shared/screen'
+import { canRotate, defaultOptions, effectiveScale, IOS_BROWSERS, physicalSize, POSES, poseOf, resolveScreen, type DeviceOptions, type IosBrowser, type Orientation, type Pose, type ResolvedScreen } from '../../shared/screen'
 import type { ScreenRequest, ViewState } from '../../shared/ipc'
 import { partitionFor } from '../../shared/session'
 import { icon } from './icons'
@@ -268,13 +268,13 @@ function compareZooms(): Map<string, number> {
   const out = new Map<string, number>()
   const screens = list.map((d) => ({ d, s: resolveScreen(d, optionsFor(d)), cssIn: physicalSize(d, optionsFor(d)).inchesPerCssPx }))
   if (state.compare.scale === 'css') {
-    const z = Math.min(1, availH / Math.max(...screens.map((x) => x.s.height)), availW / screens.reduce((a, x) => a + x.s.width, 0))
+    const z = Math.min(1, availH / Math.max(...screens.map((x) => x.s.frameHeight)), availW / screens.reduce((a, x) => a + x.s.frameWidth, 0))
     for (const x of screens) out.set(x.d.id, z)
   } else {
     // Same inches → same size on screen: zoom is proportional to each device's inches per CSS pixel.
     let k = Math.min(
-      availH / Math.max(...screens.map((x) => x.s.height * x.cssIn)),
-      availW / screens.reduce((a, x) => a + x.s.width * x.cssIn, 0)
+      availH / Math.max(...screens.map((x) => x.s.frameHeight * x.cssIn)),
+      availW / screens.reduce((a, x) => a + x.s.frameWidth * x.cssIn, 0)
     )
     k = Math.min(k, 1 / Math.max(...screens.map((x) => x.cssIn)))
     for (const x of screens) out.set(x.d.id, k * x.cssIn)
@@ -290,7 +290,7 @@ function canvasZoom(d: Device): number {
 
 function focusZoom(d: Device): number {
   const s = resolveScreen(d, optionsFor(d))
-  return Math.min(1, (window.innerWidth - 160) / s.width, (window.innerHeight - 170) / s.height)
+  return Math.min(1, (window.innerWidth - 160) / s.frameWidth, (window.innerHeight - 170) / s.frameHeight)
 }
 
 function zoomFor(d: Device): number {
@@ -401,15 +401,22 @@ function createCard(d: Device): HTMLElement {
   card.dataset.id = d.id
   card.innerHTML = `
     <div class="card-head"></div>
+    <div class="card-sub" hidden></div>
     <div class="status"></div>
     <div class="error" hidden></div>
     <div class="overflow-warn" hidden></div>
     <div class="slot">
       <div class="bezel">
         <div class="screen">
+          <div class="duo duo-strip" hidden></div>
+          <div class="duo duo-top" hidden></div>
+          <div class="duo duo-bottom" hidden></div>
+          <div class="duo duo-keyboard" hidden></div>
+          <div class="duo duo-aod" hidden></div>
           <div class="fold-line" hidden><span>Fold</span></div>
         </div>
-        <span class="crease top" hidden></span><span class="crease bottom" hidden></span>
+        <span class="crease top" hidden title="Break point: the screen folds here"></span><span class="crease bottom" hidden title="Break point: the screen folds here"></span>
+        <span class="hinge-edge" hidden title="Hinge: the device opens from this edge"></span>
       </div>
     </div>
     <div class="stand"></div>
@@ -417,6 +424,74 @@ function createCard(d: Device): HTMLElement {
     <div class="size-info" hidden></div>`
   card.querySelector('.screen')!.prepend(makeWebview(d))
   return card
+}
+
+const STRIP_GLYPHS: Record<IosBrowser, string[]> = {
+  safari: ['‹', 'aA', '⇪', '⧉'],
+  edge: ['‹', '⌕', '⧉', '⋯'],
+  chrome: ['‹', '+', '⧉', '⋯'],
+  firefox: ['‹', '⌂', '⧉', '≡']
+}
+
+/**
+ * Draws what surrounds the page on a device with poses (iPhone Duo): the side strip with the
+ * status bar, vertical Dynamic Island, front camera and browser controls; the horizontal bars in
+ * open tall; the keyboard in laptop; the Always-On display in tent. Drawn at device size and
+ * scaled, and the webview is placed in the space that is left.
+ */
+function renderDuoChrome(card: HTMLElement, d: Device, s: ResolvedScreen, browser: IosBrowser | null, z: number): void {
+  const wv = card.querySelector<HTMLElement>('webview')
+  const c = s.chrome
+  if (wv) {
+    wv.style.left = '0px'
+    wv.style.top = `${Math.round(c.top * z)}px`
+    wv.style.width = `${Math.round(s.width * z)}px`
+    wv.style.height = `${Math.round(s.height * z)}px`
+  }
+  const name = IOS_BROWSERS.find((b) => b.id === (browser ?? 'safari'))!.name
+  const host = hostOf(viewStates.get(d.id)?.url || state.url) || 'example.com'
+  const scaled = (el: HTMLElement, w: number, h: number): void => {
+    el.style.width = `${w}px`
+    el.style.height = `${h}px`
+    el.style.transform = `scale(${z})`
+  }
+  const strip = card.querySelector<HTMLElement>('.duo-strip')!
+  strip.hidden = !c.side
+  if (c.side) {
+    scaled(strip, c.side, s.frameHeight)
+    strip.style.left = `${Math.round(s.width * z)}px`
+    strip.innerHTML = `
+      <div class="island" title="Dynamic Island (vertical) with the front camera"><i class="cam"></i></div>
+      <div class="time">9:41</div><div class="battery"></div>
+      <div class="browser-controls" title="${esc(name)} controls"><b>${esc(name)}</b>${STRIP_GLYPHS[browser ?? 'safari'].map((g) => `<span>${esc(g)}</span>`).join('')}</div>`
+  }
+  const top = card.querySelector<HTMLElement>('.duo-top')!
+  top.hidden = !c.top
+  if (c.top) {
+    scaled(top, s.frameWidth, c.top)
+    top.innerHTML = `<span class="time">9:41</span><i class="cam" title="Inner front camera"></i>`
+  }
+  const bottom = card.querySelector<HTMLElement>('.duo-bottom')!
+  bottom.hidden = !c.bottom
+  if (c.bottom) {
+    scaled(bottom, s.frameWidth, c.bottom)
+    bottom.style.top = `${Math.round((s.frameHeight - c.bottom) * z)}px`
+    bottom.innerHTML = `<div class="address">${esc(host)}</div><div class="row"><b>${esc(name)}</b><span>‹</span><span>›</span><span>+</span><span>⧉</span><span>⋯</span></div>`
+  }
+  const kb = card.querySelector<HTMLElement>('.duo-keyboard')!
+  kb.hidden = !c.keyboard
+  if (c.keyboard) {
+    scaled(kb, s.frameWidth, c.keyboard)
+    kb.style.top = `${Math.round((s.frameHeight - c.keyboard) * z)}px`
+    const rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
+    kb.innerHTML = `${rows.map((r) => `<div class="keys">${[...r].map((k) => `<span>${k}</span>`).join('')}</div>`).join('')}<div class="keys"><span class="space">space</span></div><div class="kb-note">Keyboard and controls</div>`
+  }
+  const aod = card.querySelector<HTMLElement>('.duo-aod')!
+  aod.hidden = !s.noPage
+  if (s.noPage) {
+    scaled(aod, s.frameWidth, s.frameHeight)
+    aod.innerHTML = `<div class="clock">9:41</div><div class="date">${new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</div><div class="live"></div><div class="aod-note">Always-On display · no apps in this pose</div>`
+  }
 }
 
 function updateCard(card: HTMLElement, d: Device): void {
@@ -429,20 +504,25 @@ function updateCard(card: HTMLElement, d: Device): void {
   // Size on the canvas, and in the focus view when focused.
   const zc = canvasZoom(d)
   const z = zoomFor(d)
-  const w = Math.round(s.width * z)
-  const h = Math.round(s.height * z)
-  const cw = Math.round(s.width * zc)
-  const ch = Math.round(s.height * zc)
+  const w = Math.round(s.frameWidth * z)
+  const h = Math.round(s.frameHeight * z)
+  const cw = Math.round(s.frameWidth * zc)
+  const ch = Math.round(s.frameHeight * zc)
   const radius = radiusFor(d, z)
   card.classList.toggle('focused', focused)
 
   // Header: a solid chip so it reads on any canvas background.
   const scaleText = d.scaling ? ` · ${Math.round(o.scale * 100)}%` : ''
-  const meta = `${s.width}×${s.height} · @${fmt(s.dpr)}x · ${OS_LABEL[d.platform]}${scaleText}`
+  const pose = poseOf(d, o)
+  const browser = d.platform === 'ios' ? o.browser ?? 'safari' : null
+  const browserName = browser ? IOS_BROWSERS.find((b) => b.id === browser)!.name : ''
+  const meta = pose
+    ? `${POSES.find((x) => x.id === pose)!.name} · ${browserName} · ${s.noPage ? 'no page' : `page ${s.width}×${s.height}`} · @${fmt(s.dpr)}x`
+    : `${s.width}×${s.height} · @${fmt(s.dpr)}x · ${OS_LABEL[d.platform]}${browser && browser !== 'safari' ? ` · ${browserName}` : ''}${scaleText}`
   const controls: string[] = [
     `<button class="icon-btn sm ${focused ? 'active' : ''}" data-action="focus" data-id="${d.id}" title="Focus view: show this screen large">${icon('eye', 13)}</button>`
   ]
-  if (d.kind === 'foldable') {
+  if (d.kind === 'foldable' && !pose) {
     controls.push(`<button class="icon-btn sm ${o.open ? 'active' : ''}" data-action="fold" data-id="${d.id}" title="${o.open ? 'Fold (show the outer screen)' : 'Unfold (show the inner screen)'}">${icon('fold', 13)}</button>`)
     if (o.open && d.inner?.segments) {
       controls.push(`<button class="chip ${o.segments ? 'on' : ''}" data-action="segments" data-id="${d.id}" title="Tell the page about the fold (CSS viewport segments)">${icon('split', 11)}2 panes</button>`)
@@ -453,12 +533,34 @@ function updateCard(card: HTMLElement, d: Device): void {
       .map((v) => `<option value="${v}" ${v === o.scale ? 'selected' : ''}>${Math.round(v * 100)}%</option>`)
       .join('')}</select>`)
   }
-  if (canRotate(d)) {
+  if (s.rotatable) {
     controls.push(`<button class="icon-btn sm ${s.landscape ? 'active' : ''}" data-action="rotate" data-id="${d.id}" title="Rotate">${icon('rotate', 13)}</button>`)
   }
   const head = card.querySelector<HTMLElement>('.card-head')!
   head.innerHTML = `<div class="label"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div><div class="meta" title="${esc(meta)}">${esc(meta)}</div></div>${controls.join('')}`
   head.style.width = `${Math.max(190, cw + pad * 2)}px`
+
+  // Second row: pose, browser and marker controls.
+  const sub = card.querySelector<HTMLElement>('.card-sub')!
+  const subControls: string[] = []
+  if (pose) {
+    subControls.push(`<select data-action="pose" data-id="${d.id}" title="Pose: how the device is held or set down">${POSES.map(
+      (x) => `<option value="${x.id}" ${x.id === pose ? 'selected' : ''}>${x.name}${x.id === 'tent' ? ' · no page' : ''}</option>`
+    ).join('')}</select>`)
+  }
+  if (browser) {
+    subControls.push(`<select data-action="browser" data-id="${d.id}" title="Browser: its user agent${pose ? ' and its controls' : ''}. All iPhone browsers use Apple's WebKit.">${IOS_BROWSERS.map(
+      (b) => `<option value="${b.id}" ${b.id === browser ? 'selected' : ''}>${b.name}</option>`
+    ).join('')}</select>`)
+  }
+  if (pose) {
+    subControls.push(`<button class="chip ${o.strip !== false ? 'on' : ''}" data-action="strip" data-id="${d.id}" title="Side strip: draw the browser and system controls (status, Dynamic Island, cameras) and narrow the page to match">Side strip</button>`)
+  }
+  if (d.kind === 'foldable') {
+    subControls.push(`<button class="chip ${o.markers !== false ? 'on' : ''}" data-action="markers" data-id="${d.id}" title="Fold markers: orange break-point dots where the screen folds, a dashed line while flat, an orange band while bent">Fold markers</button>`)
+  }
+  sub.hidden = !subControls.length
+  sub.innerHTML = subControls.join('')
 
   const vs = viewStates.get(d.id)
   card.querySelector('.status')!.classList.toggle('loading', !!vs?.loading)
@@ -480,16 +582,23 @@ function updateCard(card: HTMLElement, d: Device): void {
   screen.style.height = `${h}px`
   screen.style.borderRadius = `${radius}px`
 
-  // The fold: a dashed line across the inner screen, plus ticks on the bezel.
+  // The fold: break-point dots on the bezel, a dashed line while flat, an orange band while bent.
+  const markers = o.markers !== false
   const fold = card.querySelector<HTMLElement>('.fold-line')!
-  fold.hidden = !s.creaseAt
-  fold.className = `fold-line ${s.creaseAt?.orientation ?? ''} ${s.hinge ? 'reported' : ''}`
-  fold.title = s.hinge ? 'Fold, reported to the page as two viewport segments' : 'Where the screen folds'
+  fold.hidden = !s.creaseAt || !markers
+  fold.className = `fold-line ${s.creaseAt?.orientation ?? ''} ${s.hinge ? 'reported' : ''} ${s.bent ? 'bent' : ''}`
+  fold.style.setProperty('--fold-band', `${Math.max(6, Math.round(36 * z))}px`)
+  fold.querySelector('span')!.textContent = s.bent ? 'Fold zone' : 'Fold'
+  fold.title = s.bent
+    ? 'Fold zone: the screen bends here. Keep buttons and other tap targets out of it.'
+    : s.hinge ? 'Fold, reported to the page as two viewport segments' : 'Where the screen folds (flat now)'
   for (const tick of card.querySelectorAll<HTMLElement>('.crease')) {
-    tick.hidden = !s.creaseAt
+    tick.hidden = !s.creaseAt || !markers
     tick.classList.toggle('vertical', s.creaseAt?.orientation === 'vertical')
     tick.classList.toggle('horizontal', s.creaseAt?.orientation === 'horizontal')
   }
+  card.querySelector<HTMLElement>('.hinge-edge')!.hidden = !s.hingeEdge || !markers
+  renderDuoChrome(card, d, s, browser, z)
 
   const stand = card.querySelector<HTMLElement>('.stand')!
   stand.className = `stand ${d.kind}`
@@ -509,7 +618,8 @@ function updateCard(card: HTMLElement, d: Device): void {
       <div><span>Screen</span><b>${fmt1(p.inches)}″ diagonal</b></div>
       <div><span>Physical</span><b>${fmt1(p.widthIn)} × ${fmt1(p.heightIn)} in · ${mm(p.widthIn)} × ${mm(p.heightIn)} mm</b></div>
       <div><span>Pixels</span><b>${p.pixelWidth} × ${p.pixelHeight} · ${Math.round(p.ppi)} ppi</b></div>
-      <div><span>CSS pixels</span><b>${s.width} × ${s.height} @${fmt(s.dpr)}x</b></div>
+      <div><span>CSS pixels</span><b>${s.frameWidth} × ${s.frameHeight} @${fmt(s.dpr)}x</b></div>
+      ${s.frameWidth !== s.width || s.frameHeight !== s.height ? `<div><span>Page viewport</span><b>${s.noPage ? 'none (Always-On display)' : `${s.width} × ${s.height}`}</b></div>` : ''}
       ${d.scaling ? `<div><span>OS scaling</span><b>${Math.round(o.scale * 100)}%</b></div>` : ''}
       ${d.verified === false ? '<p>Sizes not yet checked on a real device.</p>' : ''}
       ${d.brand === 'Generic' ? '<p>Typical screen size for this resolution.</p>' : ''}`
@@ -668,7 +778,7 @@ function fitZoom(): void {
   let z = ZOOM_MAX
   for (const d of list) {
     const s = resolveScreen(d, optionsFor(d))
-    z = Math.min(z, availH / s.height, availW / s.width)
+    z = Math.min(z, availH / s.frameHeight, availW / s.frameWidth)
   }
   setZoom(z)
 }
@@ -766,6 +876,16 @@ app.addEventListener('click', (e) => {
       optionsFor(device).open = !optionsFor(device).open
       commit()
       break
+    case 'strip':
+      if (!device) break
+      optionsFor(device).strip = optionsFor(device).strip === false
+      commit()
+      break
+    case 'markers':
+      if (!device) break
+      optionsFor(device).markers = optionsFor(device).markers === false
+      commit()
+      break
     case 'segments':
       if (!device) break
       optionsFor(device).segments = !optionsFor(device).segments
@@ -838,6 +958,24 @@ app.addEventListener('change', (e) => {
       const d = DEVICE_BY_ID.get(el.dataset.id ?? '')
       if (d) {
         optionsFor(d).scale = effectiveScale(d, Number(el.value))
+        commit()
+      }
+      break
+    }
+    case 'pose': {
+      const d = DEVICE_BY_ID.get(el.dataset.id ?? '')
+      if (d && POSES.some((x) => x.id === el.value)) {
+        const o = optionsFor(d)
+        o.pose = el.value as Pose
+        o.open = o.pose !== 'closed' && o.pose !== 'tent'
+        commit()
+      }
+      break
+    }
+    case 'browser': {
+      const d = DEVICE_BY_ID.get(el.dataset.id ?? '')
+      if (d && IOS_BROWSERS.some((b) => b.id === el.value)) {
+        optionsFor(d).browser = el.value as IosBrowser
         commit()
       }
       break

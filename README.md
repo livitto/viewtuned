@@ -61,6 +61,8 @@ Before handing it out widely, sign it with a Developer ID certificate and notari
   - **Focus view** (eye icon): shows the screen large with the rest of the app blurred behind it. Close it with **Esc** or by clicking outside.
   - Foldables: fold or unfold. An unfolded screen shows a dashed **Fold** line where it bends, and **2 panes** tells the page about the fold through CSS viewport segments.
   - Monitors: pick the OS display scaling.
+  - **iPhone Duo poses**: Closed, Tent (stand), Open wide, Book, Open tall and Laptop. Each pose gives the page the space it really gets: the side strip on the right (status, vertical Dynamic Island with the front camera, browser controls) narrows it, open tall adds a status bar and a bottom browser toolbar, laptop puts a keyboard on the lower half so the page is the top half (669×470), and tent shows the Always-On display, because apps don't run in that pose. **Side strip** turns the strip off to compare. **Fold markers** shows orange break-point dots where the screen folds, a dashed line while it is flat and an orange fold zone while it is bent (book, laptop); closed shows the hinge along the left edge.
+  - **Browser** (iPhones): Safari, Edge, Chrome or Firefox. Changes the user agent (`EdgiOS`, `CriOS`, `FxiOS`) and reloads; on the iPhone Duo the strip shows that browser's controls. All iPhone browsers use WebKit, so only the user agent and controls differ.
 - **Size bar** under each screen: the diagonal and real pixel count. Click it for the physical width and height (inches and mm), ppi, and CSS pixels.
 - **Device vs device** (canvas header): pick two devices to see side by side. **Real size** draws them in proportion to their physical screens; **Same pixels** draws both at the same CSS-pixel scale.
 - **Portrait / Landscape** rotates every phone, tablet and foldable.
@@ -110,6 +112,7 @@ To add a device, add an entry; the UI picks it up. The screen the page sees is w
 - It checks wheel scrolling on empty canvas, the size bar, the fold line, the focus view, and device vs device in real-size mode.
 - It checks that a page wider than the screen is flagged with the element at fault (not the fixed bar it pushes out), and that the warning clears.
 - It checks Unified scroll (off: independent, on: every screen at the same %), and Auto refresh all (a link click and a sign-in in one screen reach every screen, the address bar follows, and nothing loops).
+- It steps the iPhone Duo through every pose and checks the page size (closed 382×678 with the strip, 466 without it; open wide 867×669; open tall 669×860; laptop 669×470), the Always-On display in tent, the fold zone and 2 viewport segments in book, the fold markers toggle, and the Edge user agent.
 - It checks that hidden devices are unloaded.
 - It checks that a login on one screen reaches the others after Reload all, using a small local test site, and that separate logins stay separate.
 
@@ -119,7 +122,8 @@ Screenshots of every screen and of the whole window (`*-app.png`) go to `verify-
 
 - Every screen runs Chromium. iPhone and iPad screens get the right size, DPR, user agent and touch input, but not Safari's engine, so WebKit-only bugs will not show.
 - `screen.orientation.type` does not reliably follow rotation in Electron 45. Sizes and the `(orientation: …)` media query are correct.
-- The iPhone Duo does not report its fold to pages, because Safari doesn't either. It still shows the fold line.
+- The iPhone Duo reports its fold to pages (2 viewport segments) only in Book, so fold-aware CSS can be tried there. Real iPhone browsers are WebKit and may not report it at all, so a page must work without it. The Device Posture API (`device-posture`) is not emulated for the Duo: WebKit doesn't support it, and in Electron a posture set on one screen leaks into the others.
+- The side strip, bars and keyboard are drawn from Apple's guidance and the Figma design, not measured on hardware: the page sizes are close, not exact.
 - Physical sizes come from each screen's diagonal; they ignore rounded corners and notches. Generic laptops and monitors use a typical diagonal for their resolution.
 - Unified scroll matches the window's scroll position by percentage. Pages that scroll an inner element instead of the window are not synced, and because layouts differ in height, the same % may land on slightly different content.
 - Electron discourages `<webview>` because its internals change between versions. If a future Electron breaks it, the fallback is native views with their clipping and layering limits.
