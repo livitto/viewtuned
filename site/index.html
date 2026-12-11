@@ -7,7 +7,7 @@
 <meta name="description" content="A free, open-source Mac app that shows one website on many phones, tablets, foldables, laptops and monitors at once.">
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <meta property="og:title" content="ViewTuned · See your site on every screen">
 <meta property="og:description" content="Free and open source. One address, every phone, tablet, foldable, laptop and monitor side by side.">
 <meta property="og:image" content="app.webp">
@@ -15,8 +15,8 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--paper:#EEEBE4;--paper2:#E6E2D9;--ink:#151515;--mute:#5E5A52;--line:#D3CEC3;--fold:#E8890C;--fold-dark:#B86A04}
 html{scroll-behavior:smooth}
-body{background:var(--paper);color:var(--ink);font:400 17px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
-.display{font-family:'Futura','Avenir Next','Century Gothic',sans-serif}
+body{background:var(--paper);color:var(--ink);font:400 17px/1.55 'Helvetica Neue',Helvetica,'Inter',Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.display{font-family:'Helvetica Neue',Helvetica,'Inter',Arial,sans-serif;font-weight:700;letter-spacing:-.035em}
 a{color:inherit}
 .wrap{max-width:1160px;margin:0 auto;padding:0 32px}
 
@@ -30,8 +30,8 @@ nav .links a:hover{color:var(--ink)}
 
 /* Hero */
 .hero{padding:72px 0 0;text-align:center}
-h1{font-weight:500;font-size:clamp(40px,6.4vw,80px);line-height:1.04;letter-spacing:-.02em}
-.fold{display:inline-block;color:var(--fold);font-weight:700;letter-spacing:.02em;white-space:nowrap}
+h1{font-weight:700;font-size:clamp(40px,6.4vw,80px);line-height:1;letter-spacing:-.04em}
+.fold{display:inline-block;color:var(--fold);font-weight:700;letter-spacing:-.01em;white-space:nowrap}
 .fold svg{height:.7em;width:auto;vertical-align:baseline;margin:0 .03em 0 .05em;overflow:visible}
 .lede{max-width:600px;margin:26px auto 0;font-size:19px;color:var(--mute)}
 .cta{margin-top:36px;display:flex;flex-direction:column;align-items:center;gap:14px}
@@ -39,7 +39,7 @@ h1{font-weight:500;font-size:clamp(40px,6.4vw,80px);line-height:1.04;letter-spac
   font-weight:600;font-size:17px;padding:16px 28px;border-radius:14px;transition:transform .15s,background .15s}
 .btn:hover{background:#000;transform:translateY(-1px)}
 .btn svg{width:20px;height:20px}
-.btn .free{background:var(--fold);color:#fff;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:6px}
+.btn .free{background:var(--fold);color:#fff;font:600 11.5px/1.3 'IBM Plex Mono',ui-monospace,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:6px}
 .meta{font-size:14px;color:var(--mute)}
 .meta a{color:var(--mute)}
 
@@ -53,15 +53,15 @@ h1{font-weight:500;font-size:clamp(40px,6.4vw,80px);line-height:1.04;letter-spac
 .base::after{content:'';position:absolute;left:50%;top:0;width:16%;margin-left:-8%;height:6px;background:#BFC1C5;border-radius:0 0 8px 8px}
 
 /* Shared section type */
-.eyebrow{font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--fold-dark)}
-h2{margin-top:14px;font-weight:500;font-size:clamp(30px,3.6vw,44px);line-height:1.1;letter-spacing:-.01em}
+.eyebrow{font:500 12.5px/1 'IBM Plex Mono',ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--fold-dark)}
+h2{margin-top:14px;font-weight:700;font-size:clamp(30px,3.6vw,44px);line-height:1.06;letter-spacing:-.035em}
 
 /* Features: the "Fold list". An accordion beside a live close-up. Clicking opens an item; otherwise
    the list plays on its own, each item's orange line filling before the next one opens. */
-#features{--app:#0E0F12;--dur:6.5s;padding:120px 0 0;font-family:'Bricolage Grotesque',-apple-system,sans-serif;font-optical-sizing:auto}
+#features{--app:#0E0F12;--dur:6.5s;padding:120px 0 0;}
 #features .head{display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:end;margin-bottom:56px}
-#features .eyebrow{font:500 12px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.16em}
-#features h2{margin-top:16px;font-family:inherit;font-size:clamp(40px,5.2vw,68px);line-height:.98;font-weight:800;letter-spacing:-.035em;font-variation-settings:'opsz' 96}
+#features .eyebrow{font:500 12px/1 'IBM Plex Mono',ui-monospace,Menlo,monospace;letter-spacing:.16em}
+#features h2{margin-top:16px;font-size:clamp(40px,5.2vw,68px);line-height:.98;font-weight:700;letter-spacing:-.045em}
 #features h2 em{font-style:normal;color:var(--fold)}
 #features .head p{color:var(--mute);font-size:18px;max-width:420px;justify-self:end}
 #features .features{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:48px;align-items:start}
@@ -69,8 +69,8 @@ h2{margin-top:14px;font-weight:500;font-size:clamp(30px,3.6vw,44px);line-height:
 #features .item{border-bottom:1px solid var(--line);position:relative}
 #features .item button{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:18px;width:100%;padding:22px 4px 22px 0}
 #features .item button:focus-visible{outline:2px solid var(--fold);outline-offset:4px;border-radius:4px}
-#features .item .n{font:500 12px/1 'JetBrains Mono',ui-monospace,monospace;color:var(--mute);width:24px;flex:none;transition:color .3s}
-#features .item h3{font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15;flex:1;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+#features .item .n{font:500 12px/1 'IBM Plex Mono',ui-monospace,Menlo,monospace;color:var(--mute);width:24px;flex:none;transition:color .3s}
+#features .item h3{font-size:24px;font-weight:500;letter-spacing:-.025em;line-height:1.15;flex:1;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
 #features .item .plus{width:14px;height:14px;flex:none;position:relative;align-self:center}
 #features .item .plus::before,#features .item .plus::after{content:'';position:absolute;left:0;top:6px;width:14px;height:2px;background:var(--ink);transition:transform .4s cubic-bezier(.2,.8,.2,1)}
 #features .item .plus::after{transform:rotate(90deg)}
@@ -84,7 +84,7 @@ h2{margin-top:14px;font-weight:500;font-size:clamp(30px,3.6vw,44px);line-height:
 #features .fold-in{padding:0 0 26px 42px;transform-origin:top center;transform:rotateX(-70deg);opacity:0;transition:transform .6s cubic-bezier(.2,.8,.2,1),opacity .4s}
 #features .item.open .fold-in{transform:none;opacity:1;transition-delay:.08s}
 #features .fold-in p{color:var(--mute);max-width:440px}
-#features .tag{display:inline-block;margin-top:14px;font:500 11.5px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;padding:7px 10px;border-radius:999px;background:#fff;border:1px solid var(--line)}
+#features .tag{display:inline-block;margin-top:14px;font:500 11.5px/1 'IBM Plex Mono',ui-monospace,Menlo,monospace;letter-spacing:.04em;padding:7px 10px;border-radius:999px;background:#fff;border:1px solid var(--line)}
 #features .bar{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--fold);transform-origin:left;transform:scaleX(0)}
 #features .item.open .bar{animation:fx-fill var(--dur) linear forwards}
 #features .list.paused .item.open .bar{animation-play-state:paused}
@@ -94,7 +94,7 @@ h2{margin-top:14px;font-weight:500;font-size:clamp(30px,3.6vw,44px);line-height:
 #features .window{position:relative;border-radius:18px;background:var(--app);box-shadow:0 0 0 1px #000,0 30px 70px rgba(40,30,15,.22);overflow:hidden;aspect-ratio:16/11}
 #features .window .chrome{position:absolute;inset:0 0 auto;height:34px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#16171b;border-bottom:1px solid #23252b;z-index:3}
 #features .window .chrome i{width:11px;height:11px;border-radius:50%;background:#3a3c43}
-#features .window .chrome span{margin-left:10px;font:500 11px/1 'JetBrains Mono',ui-monospace,monospace;color:#8b8f99;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#features .window .chrome span{margin-left:10px;font:500 11px/1 'IBM Plex Mono',ui-monospace,Menlo,monospace;color:#8b8f99;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #features .shot{position:absolute;inset:34px 0 0;overflow:hidden}
 #features .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top left}
 #features .shot.on img{animation:fx-pan 9s ease-in-out forwards}
@@ -105,7 +105,7 @@ h2{margin-top:14px;font-weight:500;font-size:clamp(30px,3.6vw,44px);line-height:
 #features .crease{position:absolute;top:34px;bottom:0;width:3px;left:0;background:var(--fold);box-shadow:0 0 24px 6px rgba(232,137,12,.35);opacity:0;z-index:2;pointer-events:none}
 #features .crease.go{animation:fx-crease .75s cubic-bezier(.65,0,.25,1)}
 @keyframes fx-crease{0%{left:0;opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
-#features .caption{display:flex;justify-content:space-between;margin-top:16px;font:500 12px/1 'JetBrains Mono',ui-monospace,monospace;color:var(--mute)}
+#features .caption{display:flex;justify-content:space-between;margin-top:16px;font:500 12px/1 'IBM Plex Mono',ui-monospace,Menlo,monospace;color:var(--mute)}
 #features .caption b{color:var(--ink);font-weight:500}
 @media (max-width:900px){
   #features .head{grid-template-columns:1fr}#features .head p{justify-self:start}
