@@ -13,8 +13,17 @@ export const IPC = {
   viewState: 'screen:state',
   setSync: 'screens:sync-options',
   urlFollowed: 'nav:followed',
-  pointerOutside: 'screens:pointer-outside'
+  screenRects: 'screens:rects'
 } as const
+
+/** The visible part of one screen in the app window, in CSS pixels. */
+export interface ScreenRect {
+  deviceId: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
 
 /** One device on the canvas: what it should emulate and how big it is drawn. */
 export interface ScreenRequest {
@@ -55,7 +64,8 @@ export interface ViewTunedApi {
   setSync(options: { scroll: boolean; follow: boolean }): void
   /** The screens followed one of them to a new address (Auto refresh all). */
   onUrlFollowed(listener: (url: string) => void): () => void
-  /** The pointer is over the app itself, not over any screen: screens drop their touch cursor. */
-  pointerOutside(): void
+  /** Where each screen is drawn in the window (CSS px, clipped to what is visible). Main uses it to
+   *  make the mouse a finger only while the pointer is over a touch screen. */
+  screenRects(rects: ScreenRect[]): void
   platform: string
 }

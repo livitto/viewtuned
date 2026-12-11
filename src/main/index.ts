@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { IPC, type ScreenRequest } from '../shared/ipc'
+import { IPC, type ScreenRect, type ScreenRequest } from '../shared/ipc'
 import { DEVICE_BY_ID } from '../shared/devices'
 import { IOS_BROWSERS, POSES } from '../shared/screen'
 import { ScreenManager } from './screens'
@@ -83,7 +83,12 @@ function registerIpc(): void {
   ipcMain.on(IPC.back, (e) => fromApp(e) && views?.back())
   ipcMain.on(IPC.forward, (e) => fromApp(e) && views?.forward())
   ipcMain.on(IPC.reload, (e) => fromApp(e) && views?.reload())
-  ipcMain.on(IPC.pointerOutside, (e) => fromApp(e) && views?.pointerOutside())
+  ipcMain.on(IPC.screenRects, (e, raw: unknown) => {
+    if (!fromApp(e) || !Array.isArray(raw)) return
+    const rects = raw.slice(0, 200).filter((r): r is ScreenRect => !!r && typeof r === 'object' && typeof r.deviceId === 'string' &&
+      ['x', 'y', 'w', 'h'].every((k) => Number.isFinite((r as Record<string, unknown>)[k])))
+    views?.setScreenRects(rects)
+  })
   ipcMain.handle(IPC.clearLogins, async (e) => {
     if (fromApp(e)) await views?.clearLogins()
   })

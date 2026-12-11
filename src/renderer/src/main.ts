@@ -182,15 +182,33 @@ function hostOf(url: string): string {
 const app = document.getElementById('app')!
 const isMac = api.platform === 'darwin'
 
-// Mouse moves reach this page only while the pointer is outside every screen (the screens are
-// separate pages). Tell main, so touch screens give back the normal pointer. Skipped mid-drag,
-// which would cancel a touch that started inside a screen.
-let pointerOutsideAt = 0
-document.addEventListener('mousemove', (e) => {
-  if (e.buttons !== 0 || e.timeStamp - pointerOutsideAt < 120) return
-  pointerOutsideAt = e.timeStamp
-  api.pointerOutside()
-}, { passive: true })
+// Tell main where each screen is drawn, clipped to what is visible, so it can make the mouse a
+// finger only while the pointer is over a touch screen (and give the normal pointer back elsewhere).
+let lastRects = ''
+const reportScreenRects = (): void => {
+  const scroller = document.querySelector('.canvas-scroll')?.getBoundingClientRect()
+  const focused = document.querySelector<HTMLElement>('.card.focused')
+  const cardsToReport = focused ? [focused] : [...document.querySelectorAll<HTMLElement>('.card')]
+  const rects = cardsToReport.flatMap((card) => {
+    const wv = card.querySelector('webview')
+    const id = card.dataset.id
+    if (!wv || !id) return []
+    const r = wv.getBoundingClientRect()
+    // A focused screen floats above the canvas; the others are clipped by its scroll area.
+    const clip = focused || !scroller ? null : scroller
+    const x1 = Math.max(r.left, clip ? clip.left : -Infinity), y1 = Math.max(r.top, clip ? clip.top : -Infinity)
+    const x2 = Math.min(r.right, clip ? clip.right : Infinity), y2 = Math.min(r.bottom, clip ? clip.bottom : Infinity)
+    if (x2 - x1 < 2 || y2 - y1 < 2) return []
+    return [{ deviceId: id, x: Math.round(x1), y: Math.round(y1), w: Math.round(x2 - x1), h: Math.round(y2 - y1) }]
+  })
+  const key = JSON.stringify(rects)
+  if (key === lastRects) return
+  lastRects = key
+  api.screenRects(rects)
+}
+setInterval(reportScreenRects, 150)
+addEventListener('resize', reportScreenRects)
+document.addEventListener('scroll', reportScreenRects, { capture: true, passive: true })
 
 app.innerHTML = `
   <header class="titlebar ${isMac ? 'mac' : ''}">
