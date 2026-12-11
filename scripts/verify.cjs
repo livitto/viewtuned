@@ -125,8 +125,14 @@ async function loadSite(tag, typed, prefix) {
   await screenshots(tag)
 }
 
+// Device groups fold in the sidebar; unfold them all so every device row can be clicked.
+// Each click redraws the sidebar, so the next folded group is looked up again every time.
+const openAllGroups = () => ui(`(() => { for (let i = 0, b; i < 20 && (b = document.querySelector('[data-action="group-fold"][aria-expanded="false"]')); i++) b.click(); return true })()`)
+
 async function run() {
   await sleep(2500)
+  await openAllGroups()
+  check('sidebar: every device group unfolds', await ui(`document.querySelectorAll('[data-action="group-fold"][aria-expanded="false"]').length === 0`))
   await loadSite('wikipedia', 'wikipedia.org', 'https://www.wikipedia.org')
   await loadSite('github', 'github.com', 'https://github.com')
 

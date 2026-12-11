@@ -36,6 +36,8 @@ interface UiState {
   syncScroll: boolean
   /** Auto refresh all: a page change in one screen loads it in the others. */
   followNav: boolean
+  /** Device groups (by kind) unfolded in the sidebar. */
+  openGroups: string[]
 }
 
 const STORE_KEY = 'viewtuned:ui:v1'
@@ -52,7 +54,8 @@ function loadState(): UiState {
     sharedLogin: true,
     compare: { on: false, a: 'iphone-16', b: 'galaxy-s25', scale: 'real' },
     syncScroll: false,
-    followNav: false
+    followNav: false,
+    openGroups: ['phone']
   }
   try {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Partial<UiState> | null
@@ -72,7 +75,8 @@ function loadState(): UiState {
         scale: c?.scale === 'css' ? 'css' : 'real'
       },
       syncScroll: raw.syncScroll === true,
-      followNav: raw.followNav === true
+      followNav: raw.followNav === true,
+      openGroups: Array.isArray(raw.openGroups) ? raw.openGroups.filter((k) => GROUPS.some((g) => g.kind === k)) : fallback.openGroups
     }
   } catch {
     return fallback
@@ -364,6 +368,8 @@ function renderSidebar(): void {
     const shown = all.filter((d) => !q || `${d.name} ${d.brand} ${d.width} ${d.height}`.toLowerCase().includes(q))
     if (!shown.length) return ''
     const onCount = all.filter((d) => on.has(d.id)).length
+    // A search opens every group with a match, so a result is never hidden in a folded group.
+    const open = q ? true : state.openGroups.includes(g.kind)
     const rows = shown
       .map((d) => {
         const size = d.poses ? `${posesFor(d).length} poses` : d.inner ? '2 screens' : `${d.width}×${d.height}`
@@ -376,9 +382,17 @@ function renderSidebar(): void {
         </button>`
       })
       .join('')
-    return `<div class="group-head">${icon(groupIcon[g.kind], 14)}<span class="name">${g.label}</span>
-        <span class="count">${onCount}/${all.length}</span>
-        <button class="link" data-action="group-all" data-kind="${g.kind}">${onCount === all.length ? 'None' : 'All'}</button></div>${rows}`
+    return `<section class="group ${open ? 'open' : ''}">
+      <div class="group-head">
+        <button class="group-toggle" data-action="group-fold" data-kind="${g.kind}" aria-expanded="${open}" ${q ? 'disabled' : ''}>
+          <span class="chev">${icon('right', 13)}</span>${icon(groupIcon[g.kind], 14)}<span class="name">${g.label}</span>
+          ${!open && onCount ? `<span class="picked"><i></i>${onCount} selected</span>` : ''}
+        </button>
+        ${open ? `<span class="count">${onCount}/${all.length}</span>
+        <button class="link" data-action="group-all" data-kind="${g.kind}">${onCount === all.length ? 'None' : 'All'}</button>` : ''}
+      </div>
+      ${open ? `<div class="group-rows">${rows}</div>` : ''}
+    </section>`
   }).join(''))
   const n = shownDevices().length
   $('live-count').textContent = `${n} live screen${n === 1 ? '' : 's'}`
@@ -922,6 +936,14 @@ app.addEventListener('click', (e) => {
       state.enabled = state.enabled.includes(id) ? state.enabled.filter((x) => x !== id) : [...state.enabled, id]
       commit()
       break
+    case 'group-fold': {
+      const kind = target.dataset.kind
+      if (!kind) break
+      state.openGroups = state.openGroups.includes(kind) ? state.openGroups.filter((k) => k !== kind) : [...state.openGroups, kind]
+      save()
+      renderSidebar()
+      break
+    }
     case 'group-all': {
       const kind = target.dataset.kind
       const ids = DEVICES.filter((d) => d.kind === kind).map((d) => d.id)
