@@ -215,8 +215,9 @@ button { cursor: pointer; }
 .swatch { width: 22px; height: 22px; border-radius: 11px; border: 2px solid transparent; padding: 1px; background: transparent; }
 .swatch.on { border-color: var(--accent); }
 .swatch span { display: block; width: 16px; height: 16px; border-radius: 8px; border: 1px solid var(--device-edge); }
-.canvas[data-tone='light'] { --text: #14171d; --muted: #3c414b; }
-.canvas[data-tone='dark'] { --text: #e8eaf0; --muted: #8a909c; }
+/* A chosen background sets its own ink, hover fill and edges, whatever the Mac's appearance. */
+.canvas[data-tone='light'] { --text: #14171d; --muted: #3c414b; --bg-raised: rgba(0, 0, 0, 0.07); --border: rgba(0, 0, 0, 0.16); }
+.canvas[data-tone='dark'] { --text: #e8eaf0; --muted: #8a909c; --bg-raised: rgba(255, 255, 255, 0.08); --border: rgba(255, 255, 255, 0.16); }
 .canvas-head .grow { flex: 1; }
 .canvas-head .btn { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
 .canvas-scroll { flex: 1; overflow: auto; padding: 16px 32px 48px; }
