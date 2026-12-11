@@ -73,6 +73,9 @@ button { cursor: pointer; }
 .title b { font-weight: 600; }
 .title .host { color: var(--muted); }
 .titlebar .right { justify-self: end; -webkit-app-region: no-drag; }
+.titlebar .left { justify-self: start; -webkit-app-region: no-drag; }
+.side-toggle { color: var(--muted); }
+.side-toggle:hover { color: var(--text); }
 .pill {
   display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted);
   padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 500;
@@ -157,7 +160,10 @@ button { cursor: pointer; }
 .body { flex: 1; display: flex; min-height: 0; }
 .sidebar {
   width: 264px; flex: none; display: flex; flex-direction: column; background: var(--bg-panel); border-right: 1px solid var(--border); min-height: 0;
+  transition: margin-left .2s ease, visibility 0s;
 }
+/* Hidden sidebar slides off to the left; visibility keeps its controls out of the tab order. */
+.body.side-hidden .sidebar { margin-left: -265px; visibility: hidden; transition: margin-left .2s ease, visibility 0s .2s; }
 /* The filter stays put while the device list scrolls under it. */
 .side-search { flex: none; padding: 12px 12px 8px; border-bottom: 1px solid transparent; transition: border-color .15s; }
 .sidebar:has(.scroll.scrolled) .side-search { border-bottom-color: var(--border); }

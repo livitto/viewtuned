@@ -38,6 +38,8 @@ interface UiState {
   followNav: boolean
   /** Device groups (by kind) unfolded in the sidebar. */
   openGroups: string[]
+  /** The device sidebar is shown (hide it for a full canvas). */
+  sidebar: boolean
 }
 
 const STORE_KEY = 'viewtuned:ui:v1'
@@ -55,7 +57,8 @@ function loadState(): UiState {
     compare: { on: false, a: 'iphone-16', b: 'galaxy-s25', scale: 'real' },
     syncScroll: false,
     followNav: false,
-    openGroups: ['phone']
+    openGroups: ['phone'],
+    sidebar: true
   }
   try {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Partial<UiState> | null
@@ -76,6 +79,7 @@ function loadState(): UiState {
       },
       syncScroll: raw.syncScroll === true,
       followNav: raw.followNav === true,
+      sidebar: raw.sidebar !== false,
       openGroups: Array.isArray(raw.openGroups) ? raw.openGroups.filter((k) => GROUPS.some((g) => g.kind === k)) : fallback.openGroups
     }
   } catch {
@@ -216,7 +220,9 @@ document.addEventListener('scroll', reportScreenRects, { capture: true, passive:
 
 app.innerHTML = `
   <header class="titlebar ${isMac ? 'mac' : ''}">
-    <div></div>
+    <div class="left">
+      <button class="icon-btn sm side-toggle" id="side-toggle" data-action="toggle-sidebar">${icon('sidebar', 16)}</button>
+    </div>
     <div class="title"><svg class="logo" viewBox="6 26 88 66" aria-hidden="true"><rect x="10" y="30" width="80" height="58" rx="8"/><rect class="mid" x="10" y="48" width="46" height="40" rx="7"/><rect class="small" x="10" y="60" width="20" height="28" rx="5"/></svg><b>ViewTuned</b><span class="host" id="host"></span></div>
     <div class="right">
       <button class="pill" id="shared-pill" data-action="shared-pill" aria-expanded="false" aria-haspopup="dialog">
@@ -810,7 +816,23 @@ function applyBackground(): void {
   canvas.dataset.tone = tone ?? ''
 }
 
+/** Shows or hides the device sidebar (⌃⌘S on a Mac, Ctrl+Shift+S elsewhere, as in Finder and Mail). */
+function applySidebar(): void {
+  document.querySelector('.body')!.classList.toggle('side-hidden', !state.sidebar)
+  const b = $('side-toggle')
+  const keys = isMac ? '⌃⌘S' : 'Ctrl+Shift+S'
+  b.title = `${state.sidebar ? 'Hide' : 'Show'} sidebar (${keys})`
+  b.setAttribute('aria-label', state.sidebar ? 'Hide sidebar' : 'Show sidebar')
+  b.setAttribute('aria-pressed', String(!state.sidebar))
+}
+function toggleSidebar(): void {
+  state.sidebar = !state.sidebar
+  save()
+  applySidebar()
+}
+
 function renderAll(): void {
+  applySidebar()
   renderSidebar()
   renderCanvas()
   renderToolbar()
@@ -1014,6 +1036,9 @@ app.addEventListener('click', (e) => {
       renderSwatches()
       if (state.background === 'auto') void refreshAutoBackground()
       break
+    case 'toggle-sidebar':
+      toggleSidebar()
+      break
     case 'toggle-scroll':
       state.syncScroll = !state.syncScroll
       save()
@@ -1106,6 +1131,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (!popover.hidden) setPopover(false)
     else if (focusId) setFocus(null)
+  }
+  if (e.key.toLowerCase() === 's' && (isMac ? e.metaKey && e.ctrlKey : e.ctrlKey && e.shiftKey) && !e.altKey) {
+    e.preventDefault()
+    toggleSidebar()
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l') {
     e.preventDefault()
