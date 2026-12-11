@@ -140,12 +140,18 @@ export const DEVICES: Device[] = [
 
   // ---- Laptops
   { id: 'macbook-air-13', name: 'MacBook Air 13"', brand: 'Apple', kind: 'laptop', year: 2024, platform: 'macos', width: 1470, height: 956, dpr: 2, inches: 13.6, mobile: false, touch: false },
+  { id: 'macbook-air-15', name: 'MacBook Air 15"', brand: 'Apple', kind: 'laptop', year: 2025, platform: 'macos', width: 1710, height: 1112, dpr: 2, inches: 15.3, mobile: false, touch: false },
   { id: 'macbook-pro-14', name: 'MacBook Pro 14"', brand: 'Apple', kind: 'laptop', year: 2024, platform: 'macos', width: 1512, height: 982, dpr: 2, inches: 14.2, mobile: false, touch: false },
+  { id: 'macbook-pro-16', name: 'MacBook Pro 16"', brand: 'Apple', kind: 'laptop', year: 2024, platform: 'macos', width: 1728, height: 1117, dpr: 2, inches: 16.2, mobile: false, touch: false },
   { id: 'laptop-1280', name: 'Laptop 1280', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1280, height: 800, dpr: 1, inches: 13.3, mobile: false, touch: false },
   { id: 'laptop-hd', name: 'Laptop HD', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1366, height: 768, dpr: 1, inches: 15.6, mobile: false, touch: false },
   { id: 'laptop-fhd-125', name: 'Windows laptop FHD', brand: 'Generic', kind: 'laptop', platform: 'windows', width: 1920, height: 1080, dpr: 1, inches: 15.6, mobile: false, touch: false, scaling: [1, 1.25, 1.5], defaultScale: 1.25 },
 
   // ---- Desktops & monitors (width/height = native panel pixels; page sees width / scale)
+  // Apple displays at their default scaled size ("looks like"), so width × dpr is the panel.
+  { id: 'imac-24', name: 'iMac 24"', brand: 'Apple', kind: 'desktop', year: 2024, platform: 'macos', width: 2240, height: 1260, dpr: 2, inches: 23.5, mobile: false, touch: false },
+  { id: 'studio-display', name: 'Studio Display', brand: 'Apple', kind: 'desktop', year: 2022, platform: 'macos', width: 2560, height: 1440, dpr: 2, inches: 27, mobile: false, touch: false },
+  { id: 'pro-display-xdr', name: 'Pro Display XDR', brand: 'Apple', kind: 'desktop', year: 2019, platform: 'macos', width: 3008, height: 1692, dpr: 2, inches: 32, mobile: false, touch: false },
   { id: 'desktop-1440', name: 'Desktop 1440', brand: 'Generic', kind: 'desktop', platform: 'macos', width: 1440, height: 900, dpr: 1, inches: 19, mobile: false, touch: false, defaultOn: true },
   { id: 'monitor-fhd', name: 'Full HD', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 1920, height: 1080, dpr: 1, inches: 24, mobile: false, touch: false, scaling: [1, 1.25, 1.5] },
   { id: 'monitor-qhd', name: 'QHD 1440p', brand: 'Generic', kind: 'desktop', platform: 'windows', width: 2560, height: 1440, dpr: 1, inches: 27, mobile: false, touch: false, scaling: [1, 1.25, 1.5] },
