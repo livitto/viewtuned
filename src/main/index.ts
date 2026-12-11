@@ -83,6 +83,7 @@ function registerIpc(): void {
   ipcMain.on(IPC.back, (e) => fromApp(e) && views?.back())
   ipcMain.on(IPC.forward, (e) => fromApp(e) && views?.forward())
   ipcMain.on(IPC.reload, (e) => fromApp(e) && views?.reload())
+  ipcMain.on(IPC.pointerOutside, (e) => fromApp(e) && views?.pointerOutside())
   ipcMain.handle(IPC.clearLogins, async (e) => {
     if (fromApp(e)) await views?.clearLogins()
   })

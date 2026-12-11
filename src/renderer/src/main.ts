@@ -182,6 +182,16 @@ function hostOf(url: string): string {
 const app = document.getElementById('app')!
 const isMac = api.platform === 'darwin'
 
+// Mouse moves reach this page only while the pointer is outside every screen (the screens are
+// separate pages). Tell main, so touch screens give back the normal pointer. Skipped mid-drag,
+// which would cancel a touch that started inside a screen.
+let pointerOutsideAt = 0
+document.addEventListener('mousemove', (e) => {
+  if (e.buttons !== 0 || e.timeStamp - pointerOutsideAt < 120) return
+  pointerOutsideAt = e.timeStamp
+  api.pointerOutside()
+}, { passive: true })
+
 app.innerHTML = `
   <header class="titlebar ${isMac ? 'mac' : ''}">
     <div></div>

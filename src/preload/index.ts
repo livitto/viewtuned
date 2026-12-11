@@ -22,6 +22,7 @@ const api: ViewTunedApi = {
     ipcRenderer.on(IPC.urlFollowed, handler)
     return () => ipcRenderer.removeListener(IPC.urlFollowed, handler)
   },
+  pointerOutside: () => ipcRenderer.send(IPC.pointerOutside),
   platform: process.platform
 }
 

@@ -12,7 +12,8 @@ export const IPC = {
   sampleBackground: 'screens:sample-background',
   viewState: 'screen:state',
   setSync: 'screens:sync-options',
-  urlFollowed: 'nav:followed'
+  urlFollowed: 'nav:followed',
+  pointerOutside: 'screens:pointer-outside'
 } as const
 
 /** One device on the canvas: what it should emulate and how big it is drawn. */
@@ -54,5 +55,7 @@ export interface ViewTunedApi {
   setSync(options: { scroll: boolean; follow: boolean }): void
   /** The screens followed one of them to a new address (Auto refresh all). */
   onUrlFollowed(listener: (url: string) => void): () => void
+  /** The pointer is over the app itself, not over any screen: screens drop their touch cursor. */
+  pointerOutside(): void
   platform: string
 }

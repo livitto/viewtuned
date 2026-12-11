@@ -22,6 +22,8 @@ interface Entry {
   pendingLead: string | null
   /** Scroll reports from this screen are ignored until then: it is being scrolled to match another. */
   mirroringUntil: number
+  /** Touch screens: the mouse acts as a finger (and shows the round touch cursor) only while the pointer is over this screen. */
+  touchCursor: boolean
   state: ViewState
 }
 
@@ -44,6 +46,14 @@ const SCROLL_WORLD = 'viewtuned-scroll'
 const SCROLL_REPORTER = `(() => {
   if (window.__vtScrollReporter) return;
   window.__vtScrollReporter = true;
+  // Mouse events only arrive here while the mouse is not acting as a finger: the first one tells
+  // the app the pointer is over this screen, so it can switch touch on.
+  let pointerAt = 0;
+  addEventListener('mousemove', (e) => {
+    if (typeof __vtPointer !== 'function' || e.timeStamp - pointerAt < 150) return;
+    pointerAt = e.timeStamp;
+    __vtPointer('');
+  }, { capture: true, passive: true });
   let frame = 0;
   addEventListener('scroll', () => {
     if (frame || typeof __vtScroll !== 'function') return;
@@ -181,6 +191,7 @@ export class ScreenManager {
       steeredAt: 0,
       pendingLead: null,
       mirroringUntil: 0,
+      touchCursor: false,
       state: { deviceId, loading: false, url: '', title: '', error: null, overflow: null, canGoBack: false, canGoForward: false }
     }
     this.entries.set(deviceId, entry)
@@ -194,7 +205,9 @@ export class ScreenManager {
       if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
       await this.applyUserAgent(entry)
       await this.send(wc, 'Emulation.setTouchEmulationEnabled', device.touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false })
-      await this.send(wc, 'Emulation.setEmitTouchEventsForMouse', { enabled: device.touch, configuration: device.touch ? 'mobile' : 'desktop' })
+      // The mouse becomes a finger only while it is over this screen (see pointerOver), so the
+      // round touch cursor never sticks to the rest of the window.
+      await this.send(wc, 'Emulation.setEmitTouchEventsForMouse', { enabled: false, configuration: 'desktop' })
       await this.applyMetrics(entry)
       await this.installScrollReporter(entry)
     })
@@ -365,6 +378,7 @@ export class ScreenManager {
       await this.send(wc, 'Runtime.enable')
       await this.send(wc, 'Runtime.addBinding', { name: '__vtScroll', executionContextName: SCROLL_WORLD })
       await this.send(wc, 'Runtime.addBinding', { name: '__vtLayout', executionContextName: SCROLL_WORLD })
+      await this.send(wc, 'Runtime.addBinding', { name: '__vtPointer', executionContextName: SCROLL_WORLD })
       await this.send(wc, 'Page.addScriptToEvaluateOnNewDocument', { source: SCROLL_REPORTER, worldName: SCROLL_WORLD, runImmediately: true })
     } catch (err) {
       console.warn(`[viewtuned] unified scroll unavailable for ${entry.device.id}:`, err)
@@ -389,6 +403,26 @@ export class ScreenManager {
       e.mirroringUntil = Date.now() + MIRROR_QUIET_MS
       void e.wc.executeJavaScriptInIsolatedWorld(1002, [{ code }]).catch(() => {})
     }
+  }
+
+  /** The pointer moved onto a touch screen: from now on the mouse acts as a finger there, and only there. */
+  private pointerOver(entry: Entry): void {
+    if (!entry.device.touch || entry.touchCursor) return
+    for (const e of this.entries.values()) if (e !== entry && e.touchCursor) this.setTouchCursor(e, false)
+    this.setTouchCursor(entry, true)
+  }
+
+  /** The pointer is over the app itself (toolbar, sidebar, bezels, the space between screens). */
+  pointerOutside(): void {
+    for (const e of this.entries.values()) if (e.touchCursor) this.setTouchCursor(e, false)
+  }
+
+  private setTouchCursor(entry: Entry, on: boolean): void {
+    entry.touchCursor = on
+    void this.enqueue(entry, async () => {
+      if (entry.wc.isDestroyed()) return
+      await this.send(entry.wc, 'Emulation.setEmitTouchEventsForMouse', { enabled: on, configuration: on ? 'mobile' : 'desktop' }).catch(() => {})
+    })
   }
 
   /** Another screen moved to a new page because of the user: take every other screen there too. */
@@ -448,6 +482,7 @@ export class ScreenManager {
       if (method === 'Runtime.bindingCalled' && params?.name === '__vtLayout' && typeof params.payload === 'string') {
         push({ overflow: parseOverflow(params.payload) })
       }
+      if (method === 'Runtime.bindingCalled' && params?.name === '__vtPointer') this.pointerOver(entry)
     })
     wc.on('page-title-updated', (_e, title) => push({ title }))
     wc.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
