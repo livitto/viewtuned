@@ -6,6 +6,8 @@
 <title>ViewTuned · See your site on every screen</title>
 <meta name="description" content="A free, open-source Mac app that shows one website on many phones, tablets, foldables, laptops and monitors at once.">
 <link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <meta property="og:title" content="ViewTuned · See your site on every screen">
 <meta property="og:description" content="Free and open source. One address, every phone, tablet, foldable, laptop and monitor side by side.">
 <meta property="og:image" content="app.webp">
@@ -50,15 +52,70 @@ h1{font-weight:500;font-size:clamp(40px,6.4vw,80px);line-height:1.04;letter-spac
 .base{height:16px;margin:0 -4%;background:linear-gradient(180deg,#D6D7DA,#A9ABB0);border-radius:0 0 14px 14px;position:relative}
 .base::after{content:'';position:absolute;left:50%;top:0;width:16%;margin-left:-8%;height:6px;background:#BFC1C5;border-radius:0 0 8px 8px}
 
-/* Features */
-section{padding:110px 0 0}
+/* Shared section type */
 .eyebrow{font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--fold-dark)}
 h2{margin-top:14px;font-weight:500;font-size:clamp(30px,3.6vw,44px);line-height:1.1;letter-spacing:-.01em}
-.grid{margin-top:44px;display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:18px;overflow:hidden}
-.card{background:var(--paper);padding:30px 28px 32px}
-.card svg{width:34px;height:34px}
-.card h3{margin-top:18px;font-size:19px;font-weight:600}
-.card p{margin-top:8px;font-size:15.5px;color:var(--mute)}
+
+/* Features: the "Fold list". An accordion beside a live close-up. Clicking opens an item; otherwise
+   the list plays on its own, each item's orange line filling before the next one opens. */
+#features{--app:#0E0F12;--dur:6.5s;padding:120px 0 0;font-family:'Bricolage Grotesque',-apple-system,sans-serif;font-optical-sizing:auto}
+#features .head{display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:end;margin-bottom:56px}
+#features .eyebrow{font:500 12px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.16em}
+#features h2{margin-top:16px;font-family:inherit;font-size:clamp(40px,5.2vw,68px);line-height:.98;font-weight:800;letter-spacing:-.035em;font-variation-settings:'opsz' 96}
+#features h2 em{font-style:normal;color:var(--fold)}
+#features .head p{color:var(--mute);font-size:18px;max-width:420px;justify-self:end}
+#features .features{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:48px;align-items:start}
+#features .list{border-top:1px solid var(--line)}
+#features .item{border-bottom:1px solid var(--line);position:relative}
+#features .item button{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:18px;width:100%;padding:22px 4px 22px 0}
+#features .item button:focus-visible{outline:2px solid var(--fold);outline-offset:4px;border-radius:4px}
+#features .item .n{font:500 12px/1 'JetBrains Mono',ui-monospace,monospace;color:var(--mute);width:24px;flex:none;transition:color .3s}
+#features .item h3{font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15;flex:1;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+#features .item .plus{width:14px;height:14px;flex:none;position:relative;align-self:center}
+#features .item .plus::before,#features .item .plus::after{content:'';position:absolute;left:0;top:6px;width:14px;height:2px;background:var(--ink);transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+#features .item .plus::after{transform:rotate(90deg)}
+#features .item.open .plus::after{transform:rotate(0)}
+#features .item.open .n{color:var(--fold-dark)}
+#features .item.open h3{transform:translateX(4px)}
+/* The body unfolds like paper: its height opens while the text swings down from a hinge at the top. */
+#features .body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .55s cubic-bezier(.2,.8,.2,1)}
+#features .item.open .body{grid-template-rows:1fr}
+#features .body>div{overflow:hidden;perspective:700px}
+#features .fold-in{padding:0 0 26px 42px;transform-origin:top center;transform:rotateX(-70deg);opacity:0;transition:transform .6s cubic-bezier(.2,.8,.2,1),opacity .4s}
+#features .item.open .fold-in{transform:none;opacity:1;transition-delay:.08s}
+#features .fold-in p{color:var(--mute);max-width:440px}
+#features .tag{display:inline-block;margin-top:14px;font:500 11.5px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;padding:7px 10px;border-radius:999px;background:#fff;border:1px solid var(--line)}
+#features .bar{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--fold);transform-origin:left;transform:scaleX(0)}
+#features .item.open .bar{animation:fx-fill var(--dur) linear forwards}
+#features .list.paused .item.open .bar{animation-play-state:paused}
+@keyframes fx-fill{to{transform:scaleX(1)}}
+/* The close-up: an app window that swaps shots with a crease sweep and slowly pans. */
+#features .stage{position:sticky;top:40px}
+#features .window{position:relative;border-radius:18px;background:var(--app);box-shadow:0 0 0 1px #000,0 30px 70px rgba(40,30,15,.22);overflow:hidden;aspect-ratio:16/11}
+#features .window .chrome{position:absolute;inset:0 0 auto;height:34px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#16171b;border-bottom:1px solid #23252b;z-index:3}
+#features .window .chrome i{width:11px;height:11px;border-radius:50%;background:#3a3c43}
+#features .window .chrome span{margin-left:10px;font:500 11px/1 'JetBrains Mono',ui-monospace,monospace;color:#8b8f99;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#features .shot{position:absolute;inset:34px 0 0;overflow:hidden}
+#features .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top left}
+#features .shot.on img{animation:fx-pan 9s ease-in-out forwards}
+@keyframes fx-pan{from{transform:scale(1.02)}to{transform:scale(1.09) translate(-1.5%,-1%)}}
+/* The new shot is revealed over the old one from the left edge, with an orange crease leading. */
+#features .shot.enter{clip-path:polygon(0 0,0 0,0 100%,0 100%);animation:fx-unfold .75s cubic-bezier(.65,0,.25,1) forwards}
+@keyframes fx-unfold{to{clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}}
+#features .crease{position:absolute;top:34px;bottom:0;width:3px;left:0;background:var(--fold);box-shadow:0 0 24px 6px rgba(232,137,12,.35);opacity:0;z-index:2;pointer-events:none}
+#features .crease.go{animation:fx-crease .75s cubic-bezier(.65,0,.25,1)}
+@keyframes fx-crease{0%{left:0;opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
+#features .caption{display:flex;justify-content:space-between;margin-top:16px;font:500 12px/1 'JetBrains Mono',ui-monospace,monospace;color:var(--mute)}
+#features .caption b{color:var(--ink);font-weight:500}
+@media (max-width:900px){
+  #features .head{grid-template-columns:1fr}#features .head p{justify-self:start}
+  #features .features{grid-template-columns:1fr;gap:28px}
+  #features .stage{position:relative;top:0;order:-1}
+  #features .item h3{font-size:21px}
+}
+@media (prefers-reduced-motion:reduce){
+  #features *,#features *::before,#features *::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
 
 /* Open source */
 .oss{margin-top:110px;background:var(--ink);color:#F4F1EA;border-radius:24px;padding:56px;display:grid;grid-template-columns:1.3fr 1fr;gap:48px;align-items:center}
@@ -80,7 +137,6 @@ footer{margin-top:90px;padding:28px 0 40px;border-top:1px solid var(--line);disp
 footer .grow{flex:1}
 
 @media (max-width:860px){
-  .grid{grid-template-columns:1fr}
   .oss{grid-template-columns:1fr;padding:36px 28px}
   nav .links a:not(.dl){display:none}
   .hero{padding-top:40px}
@@ -121,41 +177,18 @@ footer .grow{flex:1}
   </header>
 
   <section id="features">
-    <div class="eyebrow">What it does</div>
-    <h2 class="display">One page. Every frame.</h2>
-    <div class="grid">
-      <div class="card">
-        <svg viewBox="0 0 100 100" fill="none" stroke-width="7" stroke-linejoin="round"><rect x="10" y="30" width="80" height="58" rx="8" stroke="#151515"/><rect x="10" y="48" width="46" height="40" rx="7" stroke="#151515" opacity=".45"/><rect x="10" y="60" width="20" height="28" rx="5" fill="#E8890C" stroke="#E8890C"/></svg>
-        <h3>30+ real devices</h3>
-        <p>iPhones, Android phones, iPads, laptops and monitors, each with its true size, pixel density, user agent and touch input.</p>
-      </div>
-      <div class="card">
-        <svg viewBox="0 0 100 100" fill="none" stroke-width="7" stroke-linejoin="round"><rect x="18" y="14" width="64" height="72" rx="10" stroke="#151515"/><line x1="18" y1="50" x2="82" y2="50" stroke="#E8890C" stroke-dasharray="8 7"/><circle cx="18" cy="50" r="6" fill="#E8890C" stroke="none"/><circle cx="82" cy="50" r="6" fill="#E8890C" stroke="none"/></svg>
-        <h3>Foldables in every pose</h3>
-        <p>iPhone Duo, Galaxy Z Fold, Z Flip and Razr open in every pose at once, with the fold marked and reported to your page.</p>
-      </div>
-      <div class="card">
-        <svg viewBox="0 0 100 100" fill="none" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M14 50h72M14 50l14-14M14 50l14 14" stroke="#151515"/><path d="M86 50L72 36M86 50L72 64" stroke="#E8890C"/></svg>
-        <h3>Catches what breaks</h3>
-        <p>When a page is wider than the screen, ViewTuned names the element that sticks out, so fixed headers stop getting cut off.</p>
-      </div>
-      <div class="card">
-        <svg viewBox="0 0 100 100" fill="none" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M30 44V32a20 20 0 0 1 40 0v12" stroke="#151515"/><rect x="20" y="44" width="60" height="44" rx="9" stroke="#151515"/><circle cx="50" cy="66" r="6" fill="#E8890C" stroke="none"/></svg>
-        <h3>Log in once</h3>
-        <p>Sign in on one screen and every screen is signed in. Or give each device its own login. Nothing leaves your Mac.</p>
-      </div>
-      <div class="card">
-        <svg viewBox="0 0 100 100" fill="none" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><rect x="12" y="20" width="32" height="60" rx="7" stroke="#151515"/><rect x="56" y="20" width="32" height="60" rx="7" stroke="#151515"/><path d="M28 44v14M72 44v14" stroke="#E8890C"/></svg>
-        <h3>Scroll and click together</h3>
-        <p>Scroll one screen and the rest follow. Click a link and every screen goes there with you.</p>
-      </div>
-      <div class="card">
-        <svg viewBox="0 0 100 100" fill="none" stroke-width="7" stroke-linejoin="round"><rect x="10" y="26" width="34" height="56" rx="7" stroke="#151515"/><rect x="56" y="16" width="34" height="66" rx="7" stroke="#E8890C"/></svg>
-        <h3>Device vs device</h3>
-        <p>Put two devices side by side at their real physical size, or at the same CSS-pixel scale.</p>
-      </div>
+  <div class="head">
+    <div><div class="eyebrow">What it does</div><h2>One page.<br>Every <em>frame</em>.</h2></div>
+    <p>Six things ViewTuned does that a resized browser window can't. Pick one, or let it play.</p>
+  </div>
+  <div class="features">
+    <div class="list" id="list" role="tablist" aria-orientation="vertical"></div>
+    <div class="stage">
+      <div class="window" id="window"><div class="chrome"><i></i><i></i><i></i><span id="win-title">ViewTuned</span></div><div class="crease" id="crease"></div></div>
+      <div class="caption"><span id="cap-tag"></span><span><b id="cap-n">01</b> / 06</span></div>
     </div>
-  </section>
+  </div>
+</section>
 
   <div class="oss" id="open-source">
     <div>
@@ -185,5 +218,43 @@ footer .grow{flex:1}
     <span>© 2026 The ViewTuned contributors</span><span class="grow"></span><a href="LICENSE.txt">MIT License</a>
   </footer>
 </div>
+<script src="features.js"></script>
+<script>
+const F = window.VT_FEATURES, list = document.getElementById('list'), win = document.getElementById('window')
+const pad = (i) => String(i + 1).padStart(2, '0')
+list.innerHTML = F.map((f, i) => `<div class="item" data-i="${i}">
+  <button role="tab" id="tab-${f.id}" aria-controls="panel-${f.id}" aria-selected="false"><span class="n">${pad(i)}</span><h3>${f.title}</h3><span class="plus" aria-hidden="true"></span></button>
+  <div class="body" id="panel-${f.id}" role="tabpanel" aria-labelledby="tab-${f.id}"><div><div class="fold-in"><p>${f.text}</p><span class="tag">${f.tag}</span></div></div></div>
+  <span class="bar"></span></div>`).join('')
+const items = [...list.children]
+let current = -1, played = false
+function show(i) {
+  if (i === current) return
+  current = i
+  items.forEach((el, k) => { el.classList.toggle('open', k === i); el.querySelector('button').setAttribute('aria-selected', k === i) })
+  const f = F[i]
+  const shot = document.createElement('div')
+  shot.className = 'shot on' + (win.querySelector('.shot') ? ' enter' : '')
+  shot.innerHTML = `<img src="${f.img}" alt="${f.alt}">`
+  win.appendChild(shot)
+  const crease = document.getElementById('crease')
+  if (shot.classList.contains('enter')) { crease.classList.remove('go'); void crease.offsetWidth; crease.classList.add('go') }
+  shot.addEventListener('animationend', (e) => { if (e.animationName === 'unfold') [...win.querySelectorAll('.shot')].slice(0, -1).forEach((s) => s.remove()) })
+  document.getElementById('win-title').textContent = `ViewTuned — ${f.title}`
+  document.getElementById('cap-tag').textContent = f.tag
+  document.getElementById('cap-n').textContent = pad(i)
+}
+// Auto-advance when an item's line fills; hovering the list pauses it.
+list.addEventListener('animationend', (e) => { if (e.animationName === 'fill') show((current + 1) % F.length) })
+list.addEventListener('mouseenter', () => list.classList.add('paused'))
+list.addEventListener('mouseleave', () => list.classList.remove('paused'))
+items.forEach((el, i) => el.querySelector('button').addEventListener('click', () => show(i)))
+list.addEventListener('keydown', (e) => {
+  if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return
+  e.preventDefault(); const n = (current + (e.key === 'ArrowDown' ? 1 : F.length - 1)) % F.length; show(n); items[n].querySelector('button').focus()
+})
+F.forEach((f) => { const im = new Image(); im.src = f.img })
+show(0)
+</script>
 </body>
 </html>
