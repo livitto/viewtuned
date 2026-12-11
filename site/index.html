@@ -179,13 +179,39 @@ footer .grow{flex:1}
   <section id="features">
   <div class="head">
     <div><div class="eyebrow">What it does</div><h2>One page.<br>Every <em>frame</em>.</h2></div>
-    <p>Six things ViewTuned does that a resized browser window can't. Pick one, or let it play.</p>
+    <p>Five reasons to keep it open next to your editor. Pick one, or let it play.</p>
   </div>
   <div class="features">
-    <div class="list" id="list" role="tablist" aria-orientation="vertical"></div>
+    <div class="list" id="list" role="tablist" aria-orientation="vertical">
+      <div class="item open" data-img="features/devices.jpg" data-alt="ViewTuned showing a site on six phones and a tablet at once" data-tag="30+ devices">
+        <button role="tab" id="tab-devices" aria-controls="panel-devices" aria-selected="true"><span class="n">01</span><h3>See every screen at once</h3><span class="plus" aria-hidden="true"></span></button>
+        <div class="body" id="panel-devices" role="tabpanel" aria-labelledby="tab-devices"><div><div class="fold-in"><p>Stop dragging one window around. Type an address once and 30+ real phones, tablets, laptops and monitors load it side by side, each at its true size, pixel density and user agent.</p><span class="tag">30+ devices</span></div></div></div>
+        <span class="bar"></span>
+      </div>
+      <div class="item" data-img="features/foldables.jpg" data-alt="Galaxy Z Fold 5 in cover, open, book and flex poses with orange fold markers" data-tag="Fold · Flip · Razr · iPhone Duo">
+        <button role="tab" id="tab-foldables" aria-controls="panel-foldables" aria-selected="false"><span class="n">02</span><h3>Be ready for foldables</h3><span class="plus" aria-hidden="true"></span></button>
+        <div class="body" id="panel-foldables" role="tabpanel" aria-labelledby="tab-foldables"><div><div class="fold-in"><p>Foldables are the screens most sites never test. Galaxy Z Fold, Z Flip, Razr and iPhone Duo open in every pose at once, with the fold marked and reported to your page.</p><span class="tag">Fold · Flip · Razr · iPhone Duo</span></div></div></div>
+        <span class="bar"></span>
+      </div>
+      <div class="item" data-img="features/overflow.jpg" data-alt="Yellow warnings naming header.topbar &gt; span.btn as too wide" data-tag="Overflow warning">
+        <button role="tab" id="tab-overflow" aria-controls="panel-overflow" aria-selected="false"><span class="n">03</span><h3>Find what breaks before users do</h3><span class="plus" aria-hidden="true"></span></button>
+        <div class="body" id="panel-overflow" role="tabpanel" aria-labelledby="tab-overflow"><div><div class="fold-in"><p>When a page is wider than the screen, ViewTuned says by how much and names the exact element, so cut-off headers and tab bars get fixed before launch.</p><span class="tag">Overflow warning</span></div></div></div>
+        <span class="bar"></span>
+      </div>
+      <div class="item" data-img="features/sync.jpg" data-alt="Four phones scrolled to the same spot with Unified scroll and Auto refresh all on" data-tag="Shared login · Unified scroll · Auto refresh">
+        <button role="tab" id="tab-sync" aria-controls="panel-sync" aria-selected="false"><span class="n">04</span><h3>Test signed-in pages everywhere</h3><span class="plus" aria-hidden="true"></span></button>
+        <div class="body" id="panel-sync" role="tabpanel" aria-labelledby="tab-sync"><div><div class="fold-in"><p>Sign in once and every screen is signed in. Scroll one and the rest follow; click a link and they all go with you. Your logins never leave your Mac.</p><span class="tag">Shared login · Unified scroll · Auto refresh</span></div></div></div>
+        <span class="bar"></span>
+      </div>
+      <div class="item" data-img="features/compare.jpg" data-alt="iPhone 16 and Galaxy S25 side by side with screen size details" data-tag="Device vs device">
+        <button role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false"><span class="n">05</span><h3>See the real size</h3><span class="plus" aria-hidden="true"></span></button>
+        <div class="body" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare"><div><div class="fold-in"><p>Put two devices side by side at their true physical size, or at the same CSS-pixel scale, with inches, ppi and pixel counts a click away.</p><span class="tag">Device vs device</span></div></div></div>
+        <span class="bar"></span>
+      </div>
+    </div>
     <div class="stage">
       <div class="window" id="window"><div class="chrome"><i></i><i></i><i></i><span id="win-title">ViewTuned</span></div><div class="crease" id="crease"></div></div>
-      <div class="caption"><span id="cap-tag"></span><span><b id="cap-n">01</b> / 06</span></div>
+      <div class="caption"><span id="cap-tag"></span><span><b id="cap-n">01</b> / 05</span></div>
     </div>
   </div>
 </section>
@@ -218,42 +244,38 @@ footer .grow{flex:1}
     <span>© 2026 The ViewTuned contributors</span><span class="grow"></span><a href="LICENSE.txt">MIT License</a>
   </footer>
 </div>
-<script src="features.js"></script>
 <script>
-const F = window.VT_FEATURES, list = document.getElementById('list'), win = document.getElementById('window')
+// The list is plain HTML; this adds the close-up window and the auto-play.
+const list = document.getElementById('list'), win = document.getElementById('window')
+const items = [...list.querySelectorAll('.item')]
 const pad = (i) => String(i + 1).padStart(2, '0')
-list.innerHTML = F.map((f, i) => `<div class="item" data-i="${i}">
-  <button role="tab" id="tab-${f.id}" aria-controls="panel-${f.id}" aria-selected="false"><span class="n">${pad(i)}</span><h3>${f.title}</h3><span class="plus" aria-hidden="true"></span></button>
-  <div class="body" id="panel-${f.id}" role="tabpanel" aria-labelledby="tab-${f.id}"><div><div class="fold-in"><p>${f.text}</p><span class="tag">${f.tag}</span></div></div></div>
-  <span class="bar"></span></div>`).join('')
-const items = [...list.children]
-let current = -1, played = false
+let current = -1
 function show(i) {
   if (i === current) return
   current = i
   items.forEach((el, k) => { el.classList.toggle('open', k === i); el.querySelector('button').setAttribute('aria-selected', k === i) })
-  const f = F[i]
+  const it = items[i], title = it.querySelector('h3').textContent
   const shot = document.createElement('div')
   shot.className = 'shot on' + (win.querySelector('.shot') ? ' enter' : '')
-  shot.innerHTML = `<img src="${f.img}" alt="${f.alt}">`
+  const img = document.createElement('img'); img.src = it.dataset.img; img.alt = it.dataset.alt; shot.appendChild(img)
   win.appendChild(shot)
   const crease = document.getElementById('crease')
   if (shot.classList.contains('enter')) { crease.classList.remove('go'); void crease.offsetWidth; crease.classList.add('go') }
-  shot.addEventListener('animationend', (e) => { if (e.animationName === 'unfold') [...win.querySelectorAll('.shot')].slice(0, -1).forEach((s) => s.remove()) })
-  document.getElementById('win-title').textContent = `ViewTuned — ${f.title}`
-  document.getElementById('cap-tag').textContent = f.tag
+  shot.addEventListener('animationend', (e) => { if (e.animationName === 'fx-unfold') [...win.querySelectorAll('.shot')].slice(0, -1).forEach((s) => s.remove()) })
+  document.getElementById('win-title').textContent = `ViewTuned — ${title}`
+  document.getElementById('cap-tag').textContent = it.dataset.tag
   document.getElementById('cap-n').textContent = pad(i)
 }
 // Auto-advance when an item's line fills; hovering the list pauses it.
-list.addEventListener('animationend', (e) => { if (e.animationName === 'fill') show((current + 1) % F.length) })
+list.addEventListener('animationend', (e) => { if (e.animationName === 'fx-fill') show((current + 1) % items.length) })
 list.addEventListener('mouseenter', () => list.classList.add('paused'))
 list.addEventListener('mouseleave', () => list.classList.remove('paused'))
 items.forEach((el, i) => el.querySelector('button').addEventListener('click', () => show(i)))
 list.addEventListener('keydown', (e) => {
   if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return
-  e.preventDefault(); const n = (current + (e.key === 'ArrowDown' ? 1 : F.length - 1)) % F.length; show(n); items[n].querySelector('button').focus()
+  e.preventDefault(); const n = (current + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; show(n); items[n].querySelector('button').focus()
 })
-F.forEach((f) => { const im = new Image(); im.src = f.img })
+items.forEach((it) => { new Image().src = it.dataset.img })
 show(0)
 </script>
 </body>
