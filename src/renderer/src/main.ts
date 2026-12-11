@@ -232,20 +232,20 @@ app.innerHTML = `
     </form>
     <div class="divider"></div>
     <div class="segmented" role="group" aria-label="Orientation">
-      <button data-action="orient" data-value="portrait" id="orient-portrait">${icon('phone', 14)}Portrait</button>
-      <button data-action="orient" data-value="landscape" id="orient-landscape">${icon('rotate', 14)}Landscape</button>
+      <button data-action="orient" data-value="portrait" id="orient-portrait" title="Portrait">${icon('phone', 14)}<span class="seg-label">Portrait</span></button>
+      <button data-action="orient" data-value="landscape" id="orient-landscape" title="Landscape">${icon('rotate', 14)}<span class="seg-label">Landscape</span></button>
     </div>
     <div class="divider"></div>
     <button class="toggle" id="toggle-scroll" data-action="toggle-scroll" role="switch" aria-checked="false"
-      data-tip="Unified scroll: scroll any screen and every other screen scrolls to the same spot (same % of the page). Turn off to scroll each screen on its own.">
-      ${icon('scrollSync', 14)}<span class="toggle-label">Unified scroll</span><span class="mini-switch"></span>
+      data-tip="Scroll together: scroll any screen and every other screen scrolls to the same spot (same % of the page). Turn off to scroll each screen on its own.">
+      ${icon('scrollSync', 14)}<span class="toggle-label">Scroll</span><span class="mini-switch"></span>
     </button>
     <button class="toggle" id="toggle-follow" data-action="toggle-follow" role="switch" aria-checked="false"
-      data-tip="Auto refresh all: when one screen goes to a new page (you click a link, sign in or submit a form), every other screen loads that page too. No need to press Go or Reload.">
-      ${icon('autoRefresh', 14)}<span class="toggle-label">Auto refresh all</span><span class="mini-switch"></span>
+      data-tip="Pages together: when one screen goes to a new page (you click a link, sign in or submit a form), every other screen loads that page too. No need to press Go or Reload.">
+      ${icon('autoRefresh', 14)}<span class="toggle-label">Pages</span><span class="mini-switch"></span>
     </button>
     <div class="divider"></div>
-    <div class="zoom" id="zoom-controls">
+    <div class="zoom tile" id="zoom-controls">
       <button class="icon-btn sm" data-action="zoom-out" title="Zoom out">${icon('minus', 14)}</button>
       <input type="range" id="zoom" min="${ZOOM_MIN * 100}" max="${ZOOM_MAX * 100}" step="1" aria-label="Canvas zoom" />
       <button class="icon-btn sm" data-action="zoom-in" title="Zoom in">${icon('plus', 14)}</button>
@@ -255,8 +255,10 @@ app.innerHTML = `
   </div>
   <div class="body">
     <aside class="sidebar">
-      <div class="scroll">
+      <div class="side-search">
         <label class="filter">${icon('search', 14)}<input id="filter" placeholder="Filter devices" aria-label="Filter devices" /></label>
+      </div>
+      <div class="scroll">
         <div id="groups"></div>
       </div>
       <div class="side-foot">
@@ -1070,6 +1072,9 @@ urlInput.addEventListener('input', () => {
   }
 })
 zoomInput.addEventListener('input', () => setZoom(Number(zoomInput.value) / 100))
+// A hairline under the filter once the list has scrolled beneath it.
+const sideScroll = document.querySelector<HTMLElement>('.sidebar .scroll')!
+sideScroll.addEventListener('scroll', () => sideScroll.classList.toggle('scrolled', sideScroll.scrollTop > 2), { passive: true })
 $<HTMLInputElement>('filter').addEventListener('input', (e) => {
   filter = (e.target as HTMLInputElement).value
   renderSidebar()

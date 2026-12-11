@@ -124,12 +124,40 @@ button { cursor: pointer; }
 .toggle:hover::after, .toggle:focus-visible::after { opacity: 1; }
 @media (max-width: 1360px) { .toggle-label { display: none; } }
 
+/* Bold blocks: toolbar controls sit on solid tiles, and an on state is a full orange fill
+   (the logo's orange) with dark ink, not a thin outline. */
+.toolbar {
+  --tool-on: #E8890C; --tool-on-hover: #F29A22; --tool-ink: #1F1300; --tool-tile: var(--bg-raised); --tool-edge: #2f3440;
+  --accent: var(--tool-on); --accent-soft: rgba(232, 137, 12, 0.16); --on-accent: var(--tool-ink);
+}
+@media (prefers-color-scheme: light) { .toolbar { --tool-edge: #cfd3da; } }
+.toolbar .btn-primary { color: var(--tool-ink); font-weight: 700; }
+.toolbar .btn-primary:hover { background: var(--tool-on-hover); }
+.toolbar .segmented { padding: 0; gap: 0; background: var(--tool-tile); border: 1px solid var(--tool-edge); border-radius: 8px; overflow: hidden; }
+.toolbar .segmented button { height: 30px; padding: 0 10px; border-radius: 0; color: var(--muted); font-weight: 600; }
+.toolbar .segmented button:hover:not(.on) { color: var(--text); background: var(--chip-hover); }
+.toolbar .segmented button.on { background: var(--tool-on); color: var(--tool-ink); }
+.toolbar .segmented button:not(.on) .seg-label { display: none; }
+.toolbar .toggle { height: 32px; padding: 0 12px; gap: 7px; border: 1px solid var(--tool-edge); background: var(--tool-tile); color: var(--muted); font-weight: 600; }
+.toolbar .toggle:hover { color: var(--text); background: var(--chip-hover); }
+.toolbar .toggle[aria-checked='true'] { background: var(--tool-on); border-color: var(--tool-on); color: var(--tool-ink); }
+.toolbar .toggle[aria-checked='true']:hover { background: var(--tool-on-hover); border-color: var(--tool-on-hover); }
+.toolbar .toggle .mini-switch { display: none; }
+.toolbar .zoom.tile { gap: 2px; height: 32px; padding: 0 4px; background: var(--tool-tile); border: 1px solid var(--tool-edge); border-radius: 8px; }
+.toolbar .zoom .pct { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 12px; min-width: 40px; text-align: center; }
+.toolbar .zoom .btn { border: 0; font-weight: 600; padding: 4px 8px; }
+.toolbar .zoom .btn:hover { background: var(--chip-hover); }
+.toolbar .divider { background: transparent; width: 2px; }
+
 /* ---------- body */
 .body { flex: 1; display: flex; min-height: 0; }
 .sidebar {
   width: 264px; flex: none; display: flex; flex-direction: column; background: var(--bg-panel); border-right: 1px solid var(--border); min-height: 0;
 }
-.sidebar .scroll { flex: 1; overflow-y: auto; padding: 12px; }
+/* The filter stays put while the device list scrolls under it. */
+.side-search { flex: none; padding: 12px 12px 8px; border-bottom: 1px solid transparent; transition: border-color .15s; }
+.sidebar:has(.scroll.scrolled) .side-search { border-bottom-color: var(--border); }
+.sidebar .scroll { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
 .filter { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--bg-raised); border-radius: 6px; color: var(--muted); }
 .filter input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); }
 .group-head { display: flex; align-items: center; gap: 8px; padding: 14px 8px 4px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; }
