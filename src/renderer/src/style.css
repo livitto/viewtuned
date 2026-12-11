@@ -209,6 +209,7 @@ button { cursor: pointer; }
 
 /* ---------- canvas */
 .canvas { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--canvas-bg); transition: background 0.2s; }
+.canvas-head[hidden] { display: none; }
 .canvas-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 32px 6px; color: var(--muted); }
 .canvas-head .grow { flex: 1; font-weight: 500; }
 .swatches { display: flex; align-items: center; gap: 4px; }
@@ -390,3 +391,19 @@ button { cursor: pointer; }
 .popover .actions { display: flex; align-items: center; justify-content: space-between; }
 .danger-btn { display: inline-flex; align-items: center; gap: 6px; }
 .danger-btn svg { color: var(--danger); }
+
+/* Canvas background dots, in the toolbar. */
+.toolbar .bg-tile { display: flex; align-items: center; gap: 1px; height: 32px; padding: 0 3px; background: var(--tool-tile); border: 1px solid var(--tool-edge); border-radius: 8px; }
+
+/* Arranging screens: drag a card by its grip; the others slide aside. */
+.grip {
+  flex: none; width: 18px; height: 26px; margin-left: -6px; display: grid; place-items: center; border: 0; border-radius: 5px;
+  background: transparent; color: var(--chip-muted); cursor: grab; touch-action: none;
+}
+.grip:hover, .grip:focus-visible { color: var(--chip-text); background: var(--chip-hover); }
+.card.dragging { opacity: 0.55; outline: 2px dashed var(--accent); outline-offset: 10px; border-radius: 18px; }
+.drag-sheet { position: fixed; inset: 0; z-index: 1000; cursor: grabbing; }
+.drag-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1001; pointer-events: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap;
+  background: var(--accent); color: var(--on-accent); font-weight: 700; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}

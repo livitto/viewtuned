@@ -40,6 +40,8 @@ interface UiState {
   openGroups: string[]
   /** The device sidebar is shown (hide it for a full canvas). */
   sidebar: boolean
+  /** The user's arrangement of screens on the canvas (screen ids); empty means by size. */
+  order: string[]
 }
 
 const STORE_KEY = 'viewtuned:ui:v1'
@@ -58,7 +60,8 @@ function loadState(): UiState {
     syncScroll: false,
     followNav: false,
     openGroups: ['phone'],
-    sidebar: true
+    sidebar: true,
+    order: []
   }
   try {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Partial<UiState> | null
@@ -80,6 +83,7 @@ function loadState(): UiState {
       syncScroll: raw.syncScroll === true,
       followNav: raw.followNav === true,
       sidebar: raw.sidebar !== false,
+      order: Array.isArray(raw.order) ? raw.order.filter((id): id is string => typeof id === 'string').slice(0, 200) : [],
       openGroups: Array.isArray(raw.openGroups) ? raw.openGroups.filter((k) => GROUPS.some((g) => g.kind === k)) : fallback.openGroups
     }
   } catch {
@@ -194,6 +198,12 @@ const isMac = api.platform === 'darwin'
 // finger only while the pointer is over a touch screen (and give the normal pointer back elsewhere).
 let lastRects = ''
 const reportScreenRects = (): void => {
+  // While a screen is dragged, the mouse stays a mouse everywhere.
+  if (dragId) {
+    if (lastRects !== '[]') api.screenRects([])
+    lastRects = '[]'
+    return
+  }
   const scroller = document.querySelector('.canvas-scroll')?.getBoundingClientRect()
   const focused = document.querySelector<HTMLElement>('.card.focused')
   const cardsToReport = focused ? [focused] : [...document.querySelectorAll<HTMLElement>('.card')]
@@ -254,6 +264,11 @@ app.innerHTML = `
       data-tip="Pages together: when one screen goes to a new page (you click a link, sign in or submit a form), every other screen loads that page too. No need to press Go or Reload.">
       ${icon('autoRefresh', 14)}<span class="toggle-label">Pages</span><span class="mini-switch"></span>
     </button>
+    <button class="toggle" id="toggle-compare" data-action="toggle-compare" role="switch" aria-checked="false"
+      data-tip="Compare: two devices side by side, in real size or at the same scale. Sizes are in CSS px.">
+      ${icon('compare', 14)}<span class="toggle-label">Compare</span><span class="mini-switch"></span>
+    </button>
+    <div class="bg-tile" id="swatches" role="group" aria-label="Canvas background"></div>
     <div class="divider"></div>
     <div class="zoom tile" id="zoom-controls">
       <button class="icon-btn sm" data-action="zoom-out" title="Zoom out">${icon('minus', 14)}</button>
@@ -419,6 +434,7 @@ function deviceOptionsHtml(selected: string): string {
 function renderCanvasHead(): void {
   const list = shownDevices()
   const head = $('canvas-head')
+  head.hidden = !state.compare.on && !state.order.length
   if (state.compare.on) {
     const c = state.compare
     setHtml(head, `
@@ -435,13 +451,10 @@ function renderCanvasHead(): void {
   } else {
     const orientations = new Set(list.filter(canRotate).map((d) => optionsFor(d).orientation))
     const label = orientations.size === 1 ? ([...orientations][0] === 'portrait' ? 'Portrait' : 'Landscape') : orientations.size ? 'Mixed' : 'Portrait'
-    setHtml(head, `
-      <span class="grow" id="canvas-summary"></span>
-      <button class="btn" data-action="compare-on" id="compare-on" title="Compare two devices side by side">${icon('compare', 13)}Device vs device</button>
-      <span>Sizes in CSS px</span>
-      <span>Background</span>
-      <div class="swatches" id="swatches"></div>`)
-    $('canvas-summary').textContent = `${list.length} screen${list.length === 1 ? '' : 's'} · ${label} · ${Math.round(state.zoom * 100)}%`
+    // The canvas controls live in the toolbar; this row only offers to undo a custom arrangement.
+    setHtml(head, state.order.length
+      ? `<span class="grow"></span><button class="btn" data-action="reset-order" title="Put the screens back in size order">${icon('reload', 13)}Reset order</button>`
+      : '')
     $('orient-portrait').classList.toggle('on', label === 'Portrait')
     $('orient-landscape').classList.toggle('on', label === 'Landscape')
   }
@@ -609,7 +622,7 @@ function updateCard(card: HTMLElement, d: Device): void {
     controls.push(`<button class="icon-btn sm ${s.landscape ? 'active' : ''}" data-action="rotate" data-id="${d.id}" title="Rotate">${icon('rotate', 13)}</button>`)
   }
   const head = card.querySelector<HTMLElement>('.card-head')!
-  setHtml(head, `<div class="label"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div><div class="meta" title="${esc(meta)}">${esc(meta)}</div></div>${controls.join('')}`)
+  setHtml(head, `<button class="grip" data-grip="${d.id}" title="Drag to rearrange (or focus and use the arrow keys)" aria-label="Move ${esc(d.name)}">${icon('grip', 14)}</button><div class="label"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div><div class="meta" title="${esc(meta)}">${esc(meta)}</div></div>${controls.join('')}`)
   head.style.width = `${Math.max(d.parentId ? 250 : 190, cw + pad * 2)}px`
 
   // Second row: pose, browser and marker controls.
@@ -730,10 +743,135 @@ function renderCanvas(): void {
     updateCard(card, d)
     prev = card
   }
+  applyOrder(false)
   $('empty').hidden = list.length > 0
   renderCanvasHead()
   renderFocus()
 }
+
+// ---------------------------------------------------------------------------
+// Arranging screens. Cards are never moved in the page (a moved webview reloads), so the
+// arrangement is the CSS order of each card in the wrapping row.
+
+/** Screen ids in the order they are drawn now. */
+function drawnOrder(): string[] {
+  return [...cards.entries()].sort((a, b) => Number(a[1].style.order) - Number(b[1].style.order)).map(([id]) => id)
+}
+
+/** Draws the cards in the saved arrangement; screens without a place go last, by size. */
+function applyOrder(animate: boolean): void {
+  const pos = new Map(state.order.map((id, i) => [id, i]))
+  const natural = [...cards.keys()]
+  const ids = natural
+    .map((id, i) => ({ id, k: pos.get(id) ?? state.order.length + i }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.id)
+  drawOrder(ids, animate)
+}
+
+/** Sets the drawn order; with animate, the cards that move slide to their new place. */
+function drawOrder(ids: string[], animate: boolean, skip?: string): void {
+  const before = animate ? new Map([...cards].map(([id, c]) => [id, c.getBoundingClientRect()])) : null
+  ids.forEach((id, i) => {
+    const c = cards.get(id)
+    if (c) c.style.order = String(i)
+  })
+  if (!before) return
+  for (const [id, c] of cards) {
+    if (id === skip) continue
+    const a = before.get(id)!
+    const b = c.getBoundingClientRect()
+    const dx = a.left - b.left
+    const dy = a.top - b.top
+    if (dx || dy) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' })
+  }
+}
+
+/** Saves the drawn order, keeping the places of screens that are hidden for now. */
+function saveOrder(): void {
+  const drawn = drawnOrder()
+  state.order = [...drawn, ...state.order.filter((id) => !drawn.includes(id))]
+  save()
+  renderCanvasHead()
+}
+
+let dragId: string | null = null
+
+grid.addEventListener('pointerdown', (e) => {
+  const grip = (e.target as HTMLElement).closest<HTMLElement>('.grip')
+  if (!grip || e.button !== 0 || state.compare.on) return
+  e.preventDefault()
+  const id = grip.dataset.grip!
+  const card = cards.get(id)
+  if (!card) return
+  const start = drawnOrder()
+  dragId = id
+  card.classList.add('dragging')
+  // A sheet over the window keeps the pointer events here, not in the screen pages under it.
+  const sheet = document.createElement('div')
+  sheet.className = 'drag-sheet'
+  const ghost = document.createElement('div')
+  ghost.className = 'drag-ghost'
+  ghost.textContent = DEVICE_BY_ID.get(id)?.name ?? id
+  document.body.append(sheet, ghost)
+  sheet.setPointerCapture(e.pointerId)
+  const scroller = $('canvas-scroll')
+  const place = (x: number, y: number): void => {
+    ghost.style.transform = `translate(${x + 14}px, ${y + 10}px)`
+    // Before the first card (in reading order) that the pointer is above or to the left of.
+    const others = drawnOrder().filter((k) => k !== id)
+    let at = others.length
+    for (let i = 0; i < others.length; i++) {
+      const r = cards.get(others[i])!.getBoundingClientRect()
+      if (y < r.top - 16 || (y <= r.bottom && x < r.left + r.width / 2)) {
+        at = i
+        break
+      }
+    }
+    const next = [...others.slice(0, at), id, ...others.slice(at)]
+    if (next.join() !== drawnOrder().join()) drawOrder(next, true, id)
+    // Scroll the canvas when the pointer nears its top or bottom edge.
+    const b = scroller.getBoundingClientRect()
+    if (y < b.top + 48) scroller.scrollTop -= 14
+    else if (y > b.bottom - 48) scroller.scrollTop += 14
+  }
+  place(e.clientX, e.clientY)
+  const end = (keep: boolean): void => {
+    sheet.remove()
+    ghost.remove()
+    card.classList.remove('dragging')
+    dragId = null
+    removeEventListener('keydown', onKey, true)
+    if (keep) saveOrder()
+    else drawOrder(start, true)
+  }
+  const onKey = (k: KeyboardEvent): void => {
+    if (k.key === 'Escape') {
+      k.stopPropagation()
+      end(false)
+    }
+  }
+  sheet.addEventListener('pointermove', (m) => place(m.clientX, m.clientY))
+  sheet.addEventListener('pointerup', () => end(true), { once: true })
+  sheet.addEventListener('pointercancel', () => end(false), { once: true })
+  addEventListener('keydown', onKey, true)
+})
+
+// Keyboard: a focused grip moves its screen with the arrow keys.
+grid.addEventListener('keydown', (e) => {
+  const grip = (e.target as HTMLElement).closest<HTMLElement>('.grip')
+  if (!grip || state.compare.on) return
+  const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0
+  if (!step) return
+  e.preventDefault()
+  const order = drawnOrder()
+  const i = order.indexOf(grip.dataset.grip!)
+  const j = clamp(i + step, 0, order.length - 1)
+  if (i === j) return
+  ;[order[i], order[j]] = [order[j], order[i]]
+  drawOrder(order, true)
+  saveOrder()
+})
 
 function renderFocus(): void {
   const d = focusId ? DEVICE_BY_ID.get(focusId) : undefined
@@ -770,6 +908,7 @@ function renderToolbar(): void {
   $('shared-switch').setAttribute('aria-checked', String(state.sharedLogin))
   $('toggle-scroll').setAttribute('aria-checked', String(state.syncScroll))
   $('toggle-follow').setAttribute('aria-checked', String(state.followNav))
+  $('toggle-compare').setAttribute('aria-checked', String(state.compare.on))
 }
 
 function sendSync(): void {
@@ -1015,6 +1154,17 @@ app.addEventListener('click', (e) => {
       if (infoOpen.has(id)) infoOpen.delete(id)
       else infoOpen.add(id)
       commit({ sync: false })
+      break
+    case 'toggle-compare':
+      state.compare.on = !state.compare.on
+      focusId = null
+      commit()
+      break
+    case 'reset-order':
+      state.order = []
+      save()
+      applyOrder(true)
+      renderCanvasHead()
       break
     case 'compare-on':
       state.compare.on = true

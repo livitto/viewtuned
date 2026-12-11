@@ -419,7 +419,7 @@ async function run() {
   await click('[data-action="bg"][data-value="auto"]')
 
   // ---- Device vs device
-  await click('#compare-on')
+  await click('#toggle-compare')
   await sleep(300)
   await ui(`(() => { const set = (sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })) };
     set('[data-action="compare-a"]', 'iphone-16'); set('[data-action="compare-b"]', 'ipad-pro-13'); return 1 })()`)
