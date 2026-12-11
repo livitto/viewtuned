@@ -148,10 +148,6 @@ Screenshots of every screen and of the whole window (`*-app.png`) go to `verify-
 
 Synced scrolling and clicks, screenshot export, custom devices, dark mode and slow network toggles, Developer ID signing and notarization, Windows and Linux installers, auto-update and licences.
 
-## Website
-
-`site/` is a one-page landing page with a download button: plain HTML with no build step. To publish it, upload the folder to any static host (GitHub Pages, Netlify, Cloudflare Pages) and put the DMG next to `index.html`, or change the `download-btn` link to where the DMG is hosted (for example a GitHub release).
-
 ## License
 
 ViewTuned is free and open source under the [MIT License](LICENSE): use it, change it and share it, including commercially, as long as the copyright and license notice stay with it. It comes with no warranty.
