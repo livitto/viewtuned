@@ -103,7 +103,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     title: 'ViewTuned',
-    backgroundColor: '#0B0C0F',
+    backgroundColor: '#18191D',
     show: false,
     ...(isMac ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 13 } } : {}),
     webPreferences: {

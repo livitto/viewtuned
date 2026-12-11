@@ -771,10 +771,10 @@ function sendSync(): void {
 }
 
 const BACKGROUNDS: { value: Background; label: string; css: string }[] = [
-  { value: 'auto', label: 'Auto: contrast with the page', css: 'linear-gradient(90deg, #0b0c0f 50%, #f4f5f7 50%)' },
-  { value: 'dark', label: 'Dark', css: '#0b0c0f' },
-  { value: 'gray', label: 'Gray', css: '#7a808b' },
-  { value: 'light', label: 'Light', css: '#f4f5f7' }
+  { value: 'auto', label: 'Auto: contrast with the page', css: 'linear-gradient(90deg, #2a2c31 50%, #e4e5e7 50%)' },
+  { value: 'dark', label: 'Dark', css: '#2a2c31' },
+  { value: 'gray', label: 'Gray', css: '#868a92' },
+  { value: 'light', label: 'Light', css: '#e4e5e7' }
 ]
 
 function renderSwatches(): void {
@@ -792,13 +792,13 @@ function applyBackground(): void {
   let tone: 'dark' | 'light' | null = null
   switch (state.background) {
     case 'dark':
-      ;[color, tone] = ['#0b0c0f', 'dark']
+      ;[color, tone] = ['#2a2c31', 'dark']
       break
     case 'gray':
-      ;[color, tone] = ['#7a808b', 'light']
+      ;[color, tone] = ['#868a92', 'light']
       break
     case 'light':
-      ;[color, tone] = ['#f4f5f7', 'light']
+      ;[color, tone] = ['#e4e5e7', 'light']
       break
     case 'auto':
       // Dark page → lighter canvas so the screen edges stay visible.
