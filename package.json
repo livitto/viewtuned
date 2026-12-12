@@ -1,7 +1,7 @@
 {
   "name": "viewtuned",
   "productName": "ViewTuned",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "license": "MIT",
   "private": true,
   "description": "See any website on many phone, tablet, foldable and desktop screens at once.",
