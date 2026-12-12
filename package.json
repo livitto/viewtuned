@@ -14,7 +14,8 @@
     "verify": "electron-vite build && electron scripts/verify.cjs",
     "dist:mac": "electron-vite build && electron-builder --mac dmg --arm64",
     "dist:mac:universal": "electron-vite build && electron-builder --mac dmg --universal",
-    "dist:mac:release": "electron-vite build && electron-builder --config electron-builder.release.cjs --mac"
+    "dist:mac:release": "electron-vite build && electron-builder --config electron-builder.release.cjs --mac",
+    "dist:win": "electron-vite build && electron-builder --win nsis --x64 --arm64"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -52,6 +53,25 @@
     "dmg": {
       "title": "ViewTuned ${version}",
       "artifactName": "ViewTuned-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "ViewTuned-Setup-${version}-${arch}.${ext}",
+      "shortcutName": "ViewTuned",
+      "uninstallDisplayName": "ViewTuned"
     }
   }
 }

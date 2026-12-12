@@ -66,6 +66,8 @@ button { cursor: pointer; }
   padding: 0 12px; border-bottom: 1px solid var(--border); -webkit-app-region: drag; user-select: none;
 }
 .titlebar.mac { padding-left: 84px; }
+/* Windows and Linux: keep clear of the system's minimise, maximise and close buttons on the right. */
+.titlebar.overlay { padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + 12px); }
 .title { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .title .logo { width: 18px; height: 14px; fill: none; stroke: currentColor; stroke-width: 8; stroke-linejoin: round; flex: none; }
 .title .logo .mid { opacity: .5; }

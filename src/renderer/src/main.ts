@@ -229,7 +229,7 @@ addEventListener('resize', reportScreenRects)
 document.addEventListener('scroll', reportScreenRects, { capture: true, passive: true })
 
 app.innerHTML = `
-  <header class="titlebar ${isMac ? 'mac' : ''}">
+  <header class="titlebar ${isMac ? 'mac' : 'overlay'}">
     <div class="left">
       <button class="icon-btn sm side-toggle" id="side-toggle" data-action="toggle-sidebar">${icon('sidebar', 16)}</button>
     </div>

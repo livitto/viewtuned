@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { IPC, type ScreenRect, type ScreenRequest } from '../shared/ipc'
@@ -95,6 +95,14 @@ function registerIpc(): void {
   ipcMain.handle(IPC.sampleBackground, async (e) => (fromApp(e) && views ? views.sampleBackground() : null))
 }
 
+// Windows and Linux: the app draws its own title bar, so the system's minimise, maximise and close
+// buttons are overlaid on its right end, in the app's colours (light or dark, following the system).
+const TITLE_BAR_HEIGHT = 40
+const overlayColours = (): Electron.TitleBarOverlay =>
+  nativeTheme.shouldUseDarkColors
+    ? { color: '#18191d', symbolColor: '#e8eaf0', height: TITLE_BAR_HEIGHT }
+    : { color: '#e9eaec', symbolColor: '#14171d', height: TITLE_BAR_HEIGHT }
+
 function createWindow(): void {
   const isMac = process.platform === 'darwin'
   mainWindow = new BrowserWindow({
@@ -105,7 +113,9 @@ function createWindow(): void {
     title: 'ViewTuned',
     backgroundColor: '#18191D',
     show: false,
-    ...(isMac ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 13 } } : {}),
+    ...(isMac
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 13 } }
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: overlayColours() }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -128,6 +138,12 @@ function createWindow(): void {
   )
   if (testMode) (globalThis as Record<string, unknown>).__viewtuned = { views, window: mainWindow }
 
+  if (!isMac) {
+    const recolour = (): void => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitleBarOverlay(overlayColours()) }
+    nativeTheme.on('updated', recolour)
+    mainWindow.on('closed', () => nativeTheme.off('updated', recolour))
+  }
+
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.on('closed', () => {
     views = null
@@ -139,6 +155,9 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  // Windows and Linux: no File / Edit / View menu bar. Copy, paste, undo and select all still work
+  // in text fields; on a Mac the default app menu stays, since macOS expects one.
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   registerIpc()
   createWindow()
   app.on('activate', () => {
