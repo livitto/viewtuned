@@ -15,7 +15,7 @@
     "dist:mac": "electron-vite build && electron-builder --mac dmg --arm64",
     "dist:mac:universal": "electron-vite build && electron-builder --mac dmg --universal",
     "dist:mac:release": "electron-vite build && electron-builder --config electron-builder.release.cjs --mac",
-    "dist:win": "electron-vite build && electron-builder --win nsis --x64 --arm64"
+    "dist:win": "electron-vite build && electron-builder --win nsis --x64 --arm64 --publish never"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
